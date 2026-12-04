@@ -1,0 +1,17 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[server]
+  size = "small"
+
+# Static SPA fallback while allowing /api/* and /ws to route to Netlify Server
+[[redirects]]
+  from = "/api/*"
+  to = "/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/ws"
+  to = "/ws"
+  status = 200
