@@ -59,15 +59,25 @@ export function createGameServer(): GameServerBundle {
   // HTTP fallback routes (mirroring the WebSocket protocol, still strictly server-authoritative)
   app.post('/api/run/start', (req, res) => {
     const level =
-      req.body?.level === 5
-        ? 5
-        : req.body?.level === 4
-          ? 4
-          : req.body?.level === 3
-            ? 3
-            : req.body?.level === 2
-              ? 2
-              : 1;
+      req.body?.level === 10
+        ? 10
+        : req.body?.level === 9
+          ? 9
+          : req.body?.level === 8
+            ? 8
+            : req.body?.level === 7
+              ? 7
+              : req.body?.level === 6
+                ? 6
+                : req.body?.level === 5
+                  ? 5
+                  : req.body?.level === 4
+                    ? 4
+                    : req.body?.level === 3
+                      ? 3
+                      : req.body?.level === 2
+                        ? 2
+                        : 1;
     const started = engine.startRun(undefined, level);
     res.status(201).json(started);
   });
@@ -205,15 +215,25 @@ export function createGameServer(): GameServerBundle {
         const type = msg.type;
         if (type === 'start_run') {
           const level =
-            msg.level === 5
-              ? 5
-              : msg.level === 4
-                ? 4
-                : msg.level === 3
-                  ? 3
-                  : msg.level === 2
-                    ? 2
-                    : 1;
+            msg.level === 10
+              ? 10
+              : msg.level === 9
+                ? 9
+                : msg.level === 8
+                  ? 8
+                  : msg.level === 7
+                    ? 7
+                    : msg.level === 6
+                      ? 6
+                      : msg.level === 5
+                        ? 5
+                        : msg.level === 4
+                          ? 4
+                          : msg.level === 3
+                            ? 3
+                            : msg.level === 2
+                              ? 2
+                              : 1;
           const started = engine.startRun(undefined, level);
           ctx.activeRunId = started.runId;
           ctx.sessionToken = started.sessionToken;

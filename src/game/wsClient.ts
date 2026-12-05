@@ -53,8 +53,10 @@ export class AuthoritativeServerClient {
       this.ws = socket;
 
       socket.onopen = () => {
-        this.usingHttpFallback = false;
-        this.stopHttpPoll();
+        if (!this.runId || !this.usingHttpFallback) {
+          this.usingHttpFallback = false;
+          this.stopHttpPoll();
+        }
         this.callbacks.onConnectionChange?.('connected');
       };
 
@@ -137,7 +139,7 @@ export class AuthoritativeServerClient {
   private startHttpPoll(): void {
     this.stopHttpPoll();
     this.httpPollTimer = window.setInterval(async () => {
-      if (!this.runId || !this.sessionToken || this.isWsOpen()) return;
+      if (!this.runId || !this.sessionToken) return;
       try {
         const res = await fetch('/api/run/tick', {
           method: 'POST',
@@ -174,11 +176,13 @@ export class AuthoritativeServerClient {
     this.runId = null;
     this.sessionToken = null;
     this.queuedInputs = [];
+    this.stopHttpPoll();
     if (this.dispatchTimer !== null) {
       clearTimeout(this.dispatchTimer);
       this.dispatchTimer = null;
     }
     if (this.isWsOpen()) {
+      this.usingHttpFallback = false;
       this.ws!.send(JSON.stringify({ type: 'start_run', level }));
       return;
     }
@@ -229,7 +233,7 @@ export class AuthoritativeServerClient {
     const next = this.queuedInputs.shift()!;
     this.lastDispatchAt = performance.now();
 
-    if (this.isWsOpen()) {
+    if (!this.usingHttpFallback && this.isWsOpen()) {
       this.ws!.send(
         JSON.stringify({
           type: 'input',
@@ -278,7 +282,7 @@ export class AuthoritativeServerClient {
     }
     this.seq += 1;
     const seq = this.seq;
-    if (this.isWsOpen()) {
+    if (!this.usingHttpFallback && this.isWsOpen()) {
       this.ws!.send(
         JSON.stringify({
           type: 'pause',
@@ -300,7 +304,7 @@ export class AuthoritativeServerClient {
     if (!this.runId || !this.sessionToken) return;
     this.seq += 1;
     const seq = this.seq;
-    if (this.isWsOpen()) {
+    if (!this.usingHttpFallback && this.isWsOpen()) {
       this.ws!.send(
         JSON.stringify({
           type: 'resume',

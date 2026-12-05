@@ -10,6 +10,7 @@ import {
   level2LaneToWorldX,
   level2PathElevationAt,
 } from '../shared/level2Core';
+import { FLIGHT_CAMERA_CONFIG } from '../shared/flightCamera';
 import { chromaKeyCloudMagentaRgba } from './level2CloudKeying';
 import type { ProceduralTexturePack } from './textures';
 
@@ -1906,7 +1907,11 @@ export function createLevel2Scene(
         continue;
       }
 
-      if (ent.resolved || dz < -16 || dz > 155) {
+      if (
+        ent.resolved ||
+        dz < -FLIGHT_CAMERA_CONFIG.OBSTACLE_VISIBLE_BEHIND_M ||
+        dz > FLIGHT_CAMERA_CONFIG.OBSTACLE_VISIBLE_AHEAD_M
+      ) {
         ent.mesh.visible = false;
         continue;
       }

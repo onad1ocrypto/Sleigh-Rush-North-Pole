@@ -92,8 +92,18 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [nameSaved, setNameSaved] = useState(false);
 
   const isLevel2Airborne =
-    (hud.level === 2 || hud.level === 4) &&
-    (hud.phase === 'takeoff' || hud.phase === 'flight' || hud.phase === 'finish');
+    ((hud.level === 2 || hud.level === 4) &&
+      (hud.phase === 'takeoff' || hud.phase === 'flight' || hud.phase === 'finish')) ||
+    (hud.level === 6 &&
+      (hud.phase === 'takeoff' ||
+        hud.phase === 'storm' ||
+        hud.phase === 'aurora' ||
+        hud.phase === 'finish')) ||
+    (hud.level === 10 &&
+      (hud.phase === 'takeoff' ||
+        hud.phase === 'flight' ||
+        hud.phase === 'aurora' ||
+        hud.phase === 'finish'));
   const windDir = hud.activeGustDirection || hud.gustWarningDirection;
 
   const progressPct = Math.min(
@@ -154,26 +164,54 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Top-Center (Desktop/Tablet): Ultra-slim Distance + Timer bar with bottom micro progress */}
         <div className="relative hidden shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#09182d]/65 px-3 py-1.5 shadow-[0_4px_14px_rgba(4,12,26,0.32)] backdrop-blur-md sm:block">
           <div className="flex items-center gap-2.5 whitespace-nowrap text-sm font-bold text-[#f8f5ec] tabular-nums">
-            {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
+            {(hud.level === 2 ||
+              hud.level === 3 ||
+              hud.level === 4 ||
+              hud.level === 5 ||
+              hud.level === 6 ||
+              hud.level === 7 ||
+              hud.level === 8 ||
+              hud.level === 9 ||
+              hud.level === 10) && (
               <>
                 <span
                   className={`font-display text-xs tracking-wider ${
-                    hud.level === 5
-                      ? 'text-[#ffd978]'
-                      : hud.level === 4
-                        ? 'text-[#8eeeff]'
-                        : hud.level === 3
-                          ? 'text-[#86f2a6]'
-                          : 'text-[#7af5d8]'
+                    hud.level === 10
+                      ? 'text-[#7af5d8]'
+                      : hud.level === 9
+                        ? 'text-[#c2e0ff]'
+                        : hud.level === 8
+                          ? 'text-[#7de8b2]'
+                          : hud.level === 7
+                            ? 'text-[#f2c894]'
+                            : hud.level === 6
+                              ? 'text-[#b4c6ff]'
+                              : hud.level === 5
+                                ? 'text-[#ffd978]'
+                                : hud.level === 4
+                                  ? 'text-[#8eeeff]'
+                                  : hud.level === 3
+                                    ? 'text-[#86f2a6]'
+                                    : 'text-[#7af5d8]'
                   }`}
                 >
-                  {hud.level === 5
-                    ? 'L5'
-                    : hud.level === 4
-                      ? 'L4'
-                      : hud.level === 3
-                        ? 'L3'
-                        : 'L2'}
+                  {hud.level === 10
+                    ? 'L10'
+                    : hud.level === 9
+                      ? 'L9'
+                      : hud.level === 8
+                        ? 'L8'
+                        : hud.level === 7
+                          ? 'L7'
+                          : hud.level === 6
+                            ? 'L6'
+                            : hud.level === 5
+                              ? 'L5'
+                              : hud.level === 4
+                                ? 'L4'
+                                : hud.level === 3
+                                  ? 'L3'
+                                  : 'L2'}
                 </span>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -218,7 +256,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </>
             )}
-            {hud.level === 4 && windDir !== 0 && (
+            {(hud.level === 4 || hud.level === 6 || hud.level === 10) && windDir !== 0 && (
               <>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -237,15 +275,25 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
             <div
               className={`h-full transition-all duration-150 ${
-                hud.level === 5
-                  ? 'bg-[#f4c451]'
-                  : hud.level === 4
-                    ? 'bg-[#6ed8ff]'
-                    : hud.level === 3
-                      ? 'bg-[#6ae892]'
-                      : hud.level === 2
-                        ? 'bg-[#56f0c8]'
-                        : 'bg-[#f2c14e]'
+                hud.level === 10
+                  ? 'bg-[#49f0c8]'
+                  : hud.level === 9
+                    ? 'bg-[#b5dbff]'
+                    : hud.level === 8
+                      ? 'bg-[#62d99d]'
+                      : hud.level === 7
+                        ? 'bg-[#d8a7ff]'
+                        : hud.level === 6
+                          ? 'bg-[#84a6ff]'
+                          : hud.level === 5
+                            ? 'bg-[#f4c451]'
+                            : hud.level === 4
+                              ? 'bg-[#6ed8ff]'
+                              : hud.level === 3
+                                ? 'bg-[#6ae892]'
+                                : hud.level === 2
+                                  ? 'bg-[#56f0c8]'
+                                  : 'bg-[#f2c14e]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -330,26 +378,54 @@ export const GameHud: React.FC<GameHudProps> = ({
       <div className="pointer-events-none fixed right-2.5 top-[50px] z-20 sm:hidden">
         <div className="relative overflow-hidden rounded-lg border border-white/15 bg-[#09182d]/65 px-2.5 py-1 shadow-sm backdrop-blur-md">
           <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-[#f8f5ec] tabular-nums">
-            {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
+            {(hud.level === 2 ||
+              hud.level === 3 ||
+              hud.level === 4 ||
+              hud.level === 5 ||
+              hud.level === 6 ||
+              hud.level === 7 ||
+              hud.level === 8 ||
+              hud.level === 9 ||
+              hud.level === 10) && (
               <>
                 <span
                   className={`font-display text-[11px] ${
-                    hud.level === 5
-                      ? 'text-[#ffd978]'
-                      : hud.level === 4
-                        ? 'text-[#8eeeff]'
-                        : hud.level === 3
-                          ? 'text-[#86f2a6]'
-                          : 'text-[#7af5d8]'
+                    hud.level === 10
+                      ? 'text-[#7af5d8]'
+                      : hud.level === 9
+                        ? 'text-[#c2e0ff]'
+                        : hud.level === 8
+                          ? 'text-[#7de8b2]'
+                          : hud.level === 7
+                            ? 'text-[#f2c894]'
+                            : hud.level === 6
+                              ? 'text-[#b4c6ff]'
+                              : hud.level === 5
+                                ? 'text-[#ffd978]'
+                                : hud.level === 4
+                                  ? 'text-[#8eeeff]'
+                                  : hud.level === 3
+                                    ? 'text-[#86f2a6]'
+                                    : 'text-[#7af5d8]'
                   }`}
                 >
-                  {hud.level === 5
-                    ? 'L5'
-                    : hud.level === 4
-                      ? 'L4'
-                      : hud.level === 3
-                        ? 'L3'
-                        : 'L2'}
+                  {hud.level === 10
+                    ? 'L10'
+                    : hud.level === 9
+                      ? 'L9'
+                      : hud.level === 8
+                        ? 'L8'
+                        : hud.level === 7
+                          ? 'L7'
+                          : hud.level === 6
+                            ? 'L6'
+                            : hud.level === 5
+                              ? 'L5'
+                              : hud.level === 4
+                                ? 'L4'
+                                : hud.level === 3
+                                  ? 'L3'
+                                  : 'L2'}
                 </span>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -377,7 +453,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </>
             )}
-            {hud.level === 4 && windDir !== 0 && (
+            {(hud.level === 4 || hud.level === 6 || hud.level === 10) && windDir !== 0 && (
               <>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -391,15 +467,25 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
             <div
               className={`h-full transition-all duration-150 ${
-                hud.level === 5
-                  ? 'bg-[#f4c451]'
-                  : hud.level === 4
-                    ? 'bg-[#6ed8ff]'
-                    : hud.level === 3
-                      ? 'bg-[#6ae892]'
-                      : hud.level === 2
-                        ? 'bg-[#56f0c8]'
-                        : 'bg-[#f2c14e]'
+                hud.level === 10
+                  ? 'bg-[#49f0c8]'
+                  : hud.level === 9
+                    ? 'bg-[#b5dbff]'
+                    : hud.level === 8
+                      ? 'bg-[#62d99d]'
+                      : hud.level === 7
+                        ? 'bg-[#d8a7ff]'
+                        : hud.level === 6
+                          ? 'bg-[#84a6ff]'
+                          : hud.level === 5
+                            ? 'bg-[#f4c451]'
+                            : hud.level === 4
+                              ? 'bg-[#6ed8ff]'
+                              : hud.level === 3
+                                ? 'bg-[#6ae892]'
+                                : hud.level === 2
+                                  ? 'bg-[#56f0c8]'
+                                  : 'bg-[#f2c14e]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -479,49 +565,99 @@ export const GameHud: React.FC<GameHudProps> = ({
           <div
             role="dialog"
             aria-label={hud.outcome === 'completed' ? 'Run Complete' : 'Game Over'}
-            className="w-full max-w-sm rounded-2xl border border-[#e8b84b]/75 bg-[#0d1f38]/96 p-5 text-center text-[#f8f5ec] shadow-2xl"
+            className={`max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-[#e8b84b]/75 bg-[#0d1f38]/96 p-5 text-center text-[#f8f5ec] shadow-2xl ${
+              hud.level === 10 && hud.outcome === 'completed' ? 'max-w-md' : 'max-w-sm'
+            }`}
           >
+            {hud.level === 10 && hud.outcome === 'completed' && (
+              <img
+                src="/assets/aistudio/level10-victory-screen__1__787242c6.jpg"
+                alt="Level 10 Complete — Christmas Saved! Santa and four reindeer flying through the Netlify Aurora Gate"
+                referrerPolicy="no-referrer"
+                className="mb-3 w-full rounded-xl border border-[#7af5d8]/55 object-cover shadow-[0_8px_24px_rgba(4,12,26,0.65)]"
+              />
+            )}
             <div className="text-[11px] font-bold uppercase tracking-widest text-[#ffe285]">
-              {hud.level === 5
+              {hud.level === 10
                 ? hud.outcome === 'completed'
-                  ? 'Twisty Road Cleared · Verified'
-                  : 'Twisty Road Ended · Verified'
-                : hud.level === 4
+                  ? 'Final Aurora Delivered · Verified'
+                  : 'Final Aurora Run Ended · Verified'
+                : hud.level === 9
                   ? hud.outcome === 'completed'
-                    ? 'Aurora Gate Reached · Verified'
-                    : 'Aurora Flight Ended · Verified'
-                  : hud.level === 3
+                    ? 'Whiteout Village Cleared · Verified'
+                    : 'Whiteout Run Ended · Verified'
+                  : hud.level === 8
                     ? hud.outcome === 'completed'
-                      ? 'Pine Forest Cleared · Verified'
-                      : 'Forest Trail Ended · Verified'
-                    : hud.level === 2
+                      ? 'Deep Pine Descent Cleared · Verified'
+                      : 'Deep Pine Descent Ended · Verified'
+                    : hud.level === 7
                       ? hud.outcome === 'completed'
-                        ? 'Aurora Arch Reached · Verified'
-                        : 'Aurora Flight Ended · Verified'
-                      : hud.outcome === 'completed'
-                        ? 'Toy Depot Reached · Verified'
-                        : 'Sleigh Run Ended · Verified'}
+                        ? 'Twilight Village Cleared · Verified'
+                        : 'Twilight Run Ended · Verified'
+                      : hud.level === 6
+                        ? hud.outcome === 'completed'
+                          ? 'Aurora Gate Reached · Verified'
+                          : 'Storm Flight Ended · Verified'
+                        : hud.level === 5
+                          ? hud.outcome === 'completed'
+                            ? 'Twisty Road Cleared · Verified'
+                            : 'Twisty Road Ended · Verified'
+                          : hud.level === 4
+                            ? hud.outcome === 'completed'
+                              ? 'Aurora Gate Reached · Verified'
+                              : 'Aurora Flight Ended · Verified'
+                            : hud.level === 3
+                              ? hud.outcome === 'completed'
+                                ? 'Pine Forest Cleared · Verified'
+                                : 'Forest Trail Ended · Verified'
+                              : hud.level === 2
+                                ? hud.outcome === 'completed'
+                                  ? 'Aurora Arch Reached · Verified'
+                                  : 'Aurora Flight Ended · Verified'
+                                : hud.outcome === 'completed'
+                                  ? 'Toy Depot Reached · Verified'
+                                  : 'Sleigh Run Ended · Verified'}
             </div>
             <h2 className="font-display mt-1 text-2xl font-bold text-[#fff8e8] sm:text-3xl">
-              {hud.level === 5
+              {hud.level === 10
                 ? hud.outcome === 'completed'
-                  ? 'North Pole Road Mastered!'
-                  : 'Spun Out on the Bend!'
-                : hud.level === 4
+                  ? 'Christmas Saved!'
+                  : 'Final Flight Interrupted!'
+                : hud.level === 9
                   ? hud.outcome === 'completed'
-                    ? 'Aurora Flight Complete!'
-                    : 'Swept by the Storm!'
-                  : hud.level === 3
+                    ? 'Whiteout Village Conquered!'
+                    : 'Lost in the Whiteout!'
+                  : hud.level === 8
                     ? hud.outcome === 'completed'
-                      ? 'Pine Forest Complete!'
-                      : 'Off the Forest Trail!'
-                    : hud.level === 2
+                      ? 'Deep Pine Descent Mastered!'
+                      : 'Stalled in the Deep Pines!'
+                    : hud.level === 7
                       ? hud.outcome === 'completed'
-                        ? 'Aurora Sky Complete!'
-                        : 'Lost in the Storm!'
-                      : hud.outcome === 'completed'
-                        ? 'North Pole Delivery!'
-                        : 'Snowed Out!'}
+                        ? 'Twilight Village Looped!'
+                        : 'Dusk Trail Interrupted!'
+                      : hud.level === 6
+                        ? hud.outcome === 'completed'
+                          ? 'Storm Flight Complete!'
+                          : 'Swept by the Storm!'
+                        : hud.level === 5
+                          ? hud.outcome === 'completed'
+                            ? 'North Pole Road Mastered!'
+                            : 'Spun Out on the Bend!'
+                          : hud.level === 4
+                            ? hud.outcome === 'completed'
+                              ? 'Aurora Flight Complete!'
+                              : 'Swept by the Storm!'
+                            : hud.level === 3
+                              ? hud.outcome === 'completed'
+                                ? 'Pine Forest Complete!'
+                                : 'Off the Forest Trail!'
+                              : hud.level === 2
+                                ? hud.outcome === 'completed'
+                                  ? 'Aurora Sky Complete!'
+                                  : 'Lost in the Storm!'
+                                : hud.outcome === 'completed'
+                                  ? 'North Pole Delivery!'
+                                  : 'Snowed Out!'}
             </h2>
 
             <div className="mt-3.5 grid grid-cols-3 gap-2 tabular-nums">
@@ -662,6 +798,76 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               )}
 
+              {hud.level === 5 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(6);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#b4c6ff] bg-[#2a4585] py-2.5 text-base font-bold text-[#f4f7ff] shadow-[0_3px_0_#14234a] hover:bg-[#3657a6]"
+                >
+                  Play Level 6: Storm Flight
+                </button>
+              )}
+
+              {hud.level === 6 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(7);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#f2c894] bg-[#46367a] py-2.5 text-base font-bold text-[#fff7eb] shadow-[0_3px_0_#211742] hover:bg-[#574494]"
+                >
+                  Play Level 7: Twilight Village Loop
+                </button>
+              )}
+
+              {hud.level === 7 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(8);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#7de8b2] bg-[#144735] py-2.5 text-base font-bold text-[#effff6] shadow-[0_3px_0_#09241b] hover:bg-[#1a5c45]"
+                >
+                  Play Level 8: Deep Pine Descent
+                </button>
+              )}
+
+              {hud.level === 8 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(9);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#c2e0ff] bg-[#1e4370] py-2.5 text-base font-bold text-[#f2f8ff] shadow-[0_3px_0_#0e223d] hover:bg-[#27568f]"
+                >
+                  Play Level 9: Whiteout Village Run
+                </button>
+              )}
+
+              {hud.level === 9 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(10);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#7af5d8] bg-[#145e5b] py-2.5 text-base font-bold text-[#effffc] shadow-[0_3px_0_#092e2c] hover:bg-[#1a7874]"
+                >
+                  Play Level 10: Final Aurora Delivery
+                </button>
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -675,31 +881,59 @@ export const GameHud: React.FC<GameHudProps> = ({
                 >
                   Ride Again
                 </button>
-                {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
+                {(hud.level === 2 ||
+                  hud.level === 3 ||
+                  hud.level === 4 ||
+                  hud.level === 5 ||
+                  hud.level === 6 ||
+                  hud.level === 7 ||
+                  hud.level === 8 ||
+                  hud.level === 9 ||
+                  hud.level === 10) && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.currentTarget.blur();
                       setNameSaved(false);
                       onStartLevel(
-                        hud.level === 5
-                          ? 4
-                          : hud.level === 4
-                            ? 3
-                            : hud.level === 3
-                              ? 2
-                              : 1,
+                        hud.level === 10
+                          ? 9
+                          : hud.level === 9
+                            ? 8
+                            : hud.level === 8
+                              ? 7
+                              : hud.level === 7
+                                ? 6
+                                : hud.level === 6
+                                  ? 5
+                                  : hud.level === 5
+                                    ? 4
+                                    : hud.level === 4
+                                      ? 3
+                                      : hud.level === 3
+                                        ? 2
+                                        : 1,
                       );
                     }}
                     className="cursor-pointer rounded-xl border border-white/15 bg-[#193860] px-3.5 py-2.5 text-sm font-bold text-[#d8ebfd] hover:bg-[#234c82]"
                   >
-                    {hud.level === 5
-                      ? 'Level 4'
-                      : hud.level === 4
-                        ? 'Level 3'
-                        : hud.level === 3
-                          ? 'Level 2'
-                          : 'Level 1'}
+                    {hud.level === 10
+                      ? 'Level 9'
+                      : hud.level === 9
+                        ? 'Level 8'
+                        : hud.level === 8
+                          ? 'Level 7'
+                          : hud.level === 7
+                            ? 'Level 6'
+                            : hud.level === 6
+                              ? 'Level 5'
+                              : hud.level === 5
+                                ? 'Level 4'
+                                : hud.level === 4
+                                  ? 'Level 3'
+                                  : hud.level === 3
+                                    ? 'Level 2'
+                                    : 'Level 1'}
                   </button>
                 )}
                 <button
@@ -721,7 +955,12 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom Area: Slim First-Run / Takeoff Flight Hint & Light Frosted Mobile Corner Controls */}
       <div className="flex flex-col gap-1.5">
-        {hud.screen === 'playing' && (hud.level === 2 || hud.level === 4) && hud.showFlightHint ? (
+        {hud.screen === 'playing' &&
+        (hud.level === 2 ||
+          hud.level === 4 ||
+          hud.level === 6 ||
+          (hud.level === 10 && isLevel2Airborne)) &&
+        hud.showFlightHint ? (
           <div
             data-testid="flight-control-hint"
             className="pointer-events-auto mx-auto flex items-center gap-2.5 rounded-xl border border-[#7af5d8]/45 bg-[#092038]/76 px-3 py-1 text-[11px] font-medium text-[#e9fff9] backdrop-blur-md sm:text-xs"

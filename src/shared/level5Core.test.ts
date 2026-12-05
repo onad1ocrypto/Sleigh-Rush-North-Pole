@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isFullWidthHazard, isHazardKind } from './gameCore';
+import { type HazardKind, isFullWidthHazard, isHazardKind } from './gameCore';
 import {
   LEVEL5_CONFIG,
   LEVEL5_CURVE_SEGMENTS,
@@ -44,7 +44,7 @@ test('Level 5 sky-to-road landing flares smoothly to y=0 and transitions phases 
   assert.ok(start.pitchRad < 0, 'opening descent should pitch slightly downward');
   assert.equal(level5PhaseAtDistance(0), 'landing');
 
-  let prevY = start.y;
+  let prevY: number = start.y;
   for (let d = 5; d <= LEVEL5_LANDING_END_DISTANCE; d += 5) {
     const sample = level5LandingElevationAt(d);
     assert.ok(sample.y <= prevY + 1e-6, `landing elevation must descend monotonically at d=${d}`);
@@ -103,7 +103,7 @@ test('Level 5 course uses strictly the 5 Level 1 obstacle kinds, respects blind 
   const courseB = generateLevel5Course(5052026);
   assert.deepEqual(courseA, courseB, 'course generation must be deterministic');
 
-  const allowedHazards = new Set([
+  const allowedHazards = new Set<HazardKind>([
     'snowman',
     'pine_branch',
     'snowdrift',
@@ -112,7 +112,7 @@ test('Level 5 course uses strictly the 5 Level 1 obstacle kinds, respects blind 
   ]);
   const hazards = courseA.filter((item) => isHazardKind(item.kind));
   const gifts = courseA.filter((item) => item.kind === 'gift' || item.kind === 'golden_gift');
-  const foundKinds = new Set(hazards.map((h) => h.kind));
+  const foundKinds = new Set<HazardKind>(hazards.map((h) => h.kind as HazardKind));
 
   for (const k of allowedHazards) {
     assert.ok(foundKinds.has(k), `expected Level 1 hazard "${k}" in Level 5`);

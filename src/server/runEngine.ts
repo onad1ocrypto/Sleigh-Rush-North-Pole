@@ -60,6 +60,55 @@ import {
   level5PhaseAtDistance,
   level5SpeedAtSeconds,
 } from '../shared/level5Core';
+import {
+  LEVEL6_CONFIG,
+  LEVEL6_FINISH_DISTANCE,
+  LEVEL6_RAMP_LIP_DISTANCE,
+  doesLevel6ItemCollide,
+  generateLevel6Course,
+  generateLevel6Crosswinds,
+  level6DistanceAtSeconds,
+  level6PhaseAtDistance,
+  level6SpeedAtSeconds,
+  sampleLevel6CrosswindAt,
+} from '../shared/level6Core';
+import {
+  LEVEL7_CONFIG,
+  LEVEL7_FINISH_DISTANCE,
+  generateLevel7Course,
+  level7DistanceAtSeconds,
+  level7PhaseAtDistance,
+  level7SpeedAtSeconds,
+} from '../shared/level7Core';
+import {
+  LEVEL8_CONFIG,
+  LEVEL8_FINISH_DISTANCE,
+  generateLevel8Course,
+  level8DistanceAtSeconds,
+  level8PhaseAtDistance,
+  level8SpeedAtSeconds,
+} from '../shared/level8Core';
+import {
+  LEVEL9_CONFIG,
+  LEVEL9_FINISH_DISTANCE,
+  generateLevel9Course,
+  level9DistanceAtSeconds,
+  level9PhaseAtDistance,
+  level9SpeedAtSeconds,
+} from '../shared/level9Core';
+import {
+  LEVEL10_CONFIG,
+  LEVEL10_FINISH_DISTANCE,
+  LEVEL10_RAMP_LIP_DISTANCE,
+  doesLevel10ItemCollide,
+  generateLevel10Course,
+  generateLevel10Crosswinds,
+  isLevel10SkyHazardKind,
+  level10DistanceAtSeconds,
+  level10PhaseAtDistance,
+  level10SpeedAtSeconds,
+  sampleLevel10CrosswindAt,
+} from '../shared/level10Core';
 
 export interface StartRunResult {
   runId: string;
@@ -166,51 +215,98 @@ export class AuthoritativeRunEngine {
     const runId = crypto.randomUUID();
     const sessionToken = crypto.randomBytes(24).toString('hex');
     const level: LevelId =
-      requestedLevel === 5
-        ? 5
-        : requestedLevel === 4
-          ? 4
-          : requestedLevel === 3
-            ? 3
-            : requestedLevel === 2
-              ? 2
-              : 1;
+      requestedLevel === 10
+        ? 10
+        : requestedLevel === 9
+          ? 9
+          : requestedLevel === 8
+            ? 8
+            : requestedLevel === 7
+              ? 7
+              : requestedLevel === 6
+                ? 6
+                : requestedLevel === 5
+                  ? 5
+                  : requestedLevel === 4
+                    ? 4
+                    : requestedLevel === 3
+                      ? 3
+                      : requestedLevel === 2
+                        ? 2
+                        : 1;
     const seed =
       typeof customSeed === 'number' && Number.isInteger(customSeed) && customSeed > 0
         ? customSeed >>> 0
         : crypto.randomInt(100_000, 2_147_000_000);
 
     const course =
-      level === 5
-        ? generateLevel5Course(seed)
-        : level === 4
-          ? generateLevel4Course(seed)
-          : level === 3
-            ? generateLevel3Course(seed)
-            : level === 2
-              ? generateLevel2Course(seed)
-              : generateCourse(seed);
-    const crosswinds = level === 4 ? generateLevel4Crosswinds(seed) : [];
+      level === 10
+        ? generateLevel10Course(seed)
+        : level === 9
+          ? generateLevel9Course(seed)
+          : level === 8
+            ? generateLevel8Course(seed)
+            : level === 7
+              ? generateLevel7Course(seed)
+              : level === 6
+                ? generateLevel6Course(seed)
+                : level === 5
+                  ? generateLevel5Course(seed)
+                  : level === 4
+                    ? generateLevel4Course(seed)
+                    : level === 3
+                      ? generateLevel3Course(seed)
+                      : level === 2
+                        ? generateLevel2Course(seed)
+                        : generateCourse(seed);
+    const crosswinds =
+      level === 10
+        ? generateLevel10Crosswinds(seed)
+        : level === 6
+          ? generateLevel6Crosswinds(seed)
+          : level === 4
+            ? generateLevel4Crosswinds(seed)
+            : [];
     const durationMs =
-      level === 5
-        ? LEVEL5_CONFIG.RUN_DURATION_MS
-        : level === 4
-          ? LEVEL4_CONFIG.RUN_DURATION_MS
-          : level === 3
-            ? LEVEL3_CONFIG.RUN_DURATION_MS
-            : level === 2
-              ? LEVEL2_CONFIG.RUN_DURATION_MS
-              : GAME_CONFIG.RUN_DURATION_MS;
+      level === 10
+        ? LEVEL10_CONFIG.RUN_DURATION_MS
+        : level === 9
+          ? LEVEL9_CONFIG.RUN_DURATION_MS
+          : level === 8
+            ? LEVEL8_CONFIG.RUN_DURATION_MS
+            : level === 7
+              ? LEVEL7_CONFIG.RUN_DURATION_MS
+              : level === 6
+                ? LEVEL6_CONFIG.RUN_DURATION_MS
+                : level === 5
+                  ? LEVEL5_CONFIG.RUN_DURATION_MS
+                  : level === 4
+                    ? LEVEL4_CONFIG.RUN_DURATION_MS
+                    : level === 3
+                      ? LEVEL3_CONFIG.RUN_DURATION_MS
+                      : level === 2
+                        ? LEVEL2_CONFIG.RUN_DURATION_MS
+                        : GAME_CONFIG.RUN_DURATION_MS;
     const finishDistance =
-      level === 5
-        ? LEVEL5_FINISH_DISTANCE
-        : level === 4
-          ? LEVEL4_FINISH_DISTANCE
-          : level === 3
-            ? LEVEL3_FINISH_DISTANCE
-            : level === 2
-              ? LEVEL2_FINISH_DISTANCE
-              : COURSE_FINISH_DISTANCE;
+      level === 10
+        ? LEVEL10_FINISH_DISTANCE
+        : level === 9
+          ? LEVEL9_FINISH_DISTANCE
+          : level === 8
+            ? LEVEL8_FINISH_DISTANCE
+            : level === 7
+              ? LEVEL7_FINISH_DISTANCE
+              : level === 6
+                ? LEVEL6_FINISH_DISTANCE
+                : level === 5
+                  ? LEVEL5_FINISH_DISTANCE
+                  : level === 4
+                    ? LEVEL4_FINISH_DISTANCE
+                    : level === 3
+                      ? LEVEL3_FINISH_DISTANCE
+                      : level === 2
+                        ? LEVEL2_FINISH_DISTANCE
+                        : COURSE_FINISH_DISTANCE;
     const session: InternalRunSession = {
       runId,
       sessionToken,
@@ -227,7 +323,7 @@ export class AuthoritativeRunEngine {
       elapsedMs: 0,
       distance: 0,
       lane: 0,
-      altitude: level === 2 || level === 4 ? 1 : 0,
+      altitude: level === 2 || level === 4 || level === 6 || level === 10 ? 1 : 0,
       takeoffEmitted: false,
       jumpRemainingMs: 0,
       duckRemainingMs: 0,
@@ -436,7 +532,9 @@ export class AuthoritativeRunEngine {
     const currentWall = this.now();
     const isFlightAirborne =
       (session.level === 2 && session.distance >= LEVEL2_RAMP_LIP_DISTANCE - 8) ||
-      (session.level === 4 && session.distance >= LEVEL4_RAMP_LIP_DISTANCE - 8);
+      (session.level === 4 && session.distance >= LEVEL4_RAMP_LIP_DISTANCE - 8) ||
+      (session.level === 6 && session.distance >= LEVEL6_RAMP_LIP_DISTANCE - 8) ||
+      (session.level === 10 && session.distance >= LEVEL10_RAMP_LIP_DISTANCE - 8);
     const isFlightOrthogonalChord =
       isFlightAirborne &&
       session.lastAction !== null &&
@@ -524,25 +622,42 @@ export class AuthoritativeRunEngine {
       const prevDistance = session.distance;
       session.elapsedMs = Math.min(session.durationMs, session.elapsedMs + stepMs);
       session.distance =
-        session.level === 5
-          ? level5DistanceAtSeconds(session.elapsedMs / 1000)
-          : session.level === 4
-            ? level4DistanceAtSeconds(session.elapsedMs / 1000)
-            : session.level === 3
-              ? level3DistanceAtSeconds(session.elapsedMs / 1000)
-              : session.level === 2
-                ? level2DistanceAtSeconds(session.elapsedMs / 1000)
-                : distanceAtSeconds(session.elapsedMs / 1000);
+        session.level === 10
+          ? level10DistanceAtSeconds(session.elapsedMs / 1000)
+          : session.level === 9
+            ? level9DistanceAtSeconds(session.elapsedMs / 1000)
+            : session.level === 8
+              ? level8DistanceAtSeconds(session.elapsedMs / 1000)
+              : session.level === 7
+                ? level7DistanceAtSeconds(session.elapsedMs / 1000)
+                : session.level === 6
+                  ? level6DistanceAtSeconds(session.elapsedMs / 1000)
+                  : session.level === 5
+                    ? level5DistanceAtSeconds(session.elapsedMs / 1000)
+                    : session.level === 4
+                      ? level4DistanceAtSeconds(session.elapsedMs / 1000)
+                      : session.level === 3
+                        ? level3DistanceAtSeconds(session.elapsedMs / 1000)
+                        : session.level === 2
+                          ? level2DistanceAtSeconds(session.elapsedMs / 1000)
+                          : distanceAtSeconds(session.elapsedMs / 1000);
 
-      // Emit exact takeoff event when cresting the Level 2 or Level 4 launch ramp (preserve any crest altitude input!)
+      // Emit exact takeoff event when cresting the Level 2, 4, 6, or 10 launch ramp (preserve any crest altitude input!)
       const takeoffLipZ =
-        session.level === 4
-          ? LEVEL4_RAMP_LIP_DISTANCE
-          : session.level === 2
-            ? LEVEL2_RAMP_LIP_DISTANCE
-            : Infinity;
+        session.level === 10
+          ? LEVEL10_RAMP_LIP_DISTANCE
+          : session.level === 6
+            ? LEVEL6_RAMP_LIP_DISTANCE
+            : session.level === 4
+              ? LEVEL4_RAMP_LIP_DISTANCE
+              : session.level === 2
+                ? LEVEL2_RAMP_LIP_DISTANCE
+                : Infinity;
       if (
-        (session.level === 2 || session.level === 4) &&
+        (session.level === 2 ||
+          session.level === 4 ||
+          session.level === 6 ||
+          session.level === 10) &&
         !session.takeoffEmitted &&
         session.distance >= takeoffLipZ
       ) {
@@ -559,8 +674,8 @@ export class AuthoritativeRunEngine {
         });
       }
 
-      // Level 4 deterministic controllable crosswind gusts (environmental push, never a crash hazard)
-      if (session.level === 4) {
+      // Level 4, 6, & 10 deterministic controllable crosswind gusts (environmental push, never a crash hazard)
+      if (session.level === 4 || session.level === 6 || session.level === 10) {
         for (const cw of session.crosswinds) {
           if (
             !session.triggeredGustIds.has(cw.id) &&
@@ -622,31 +737,66 @@ export class AuthoritativeRunEngine {
       session.level === 2 && currZ >= LEVEL2_RAMP_LIP_DISTANCE;
     const isLevel4Airborne =
       session.level === 4 && currZ >= LEVEL4_RAMP_LIP_DISTANCE;
+    const isLevel6Airborne =
+      session.level === 6 && currZ >= LEVEL6_RAMP_LIP_DISTANCE;
+    const isLevel10Airborne =
+      session.level === 10 && currZ >= LEVEL10_RAMP_LIP_DISTANCE;
     for (const item of session.course) {
       if (item.z < prevZ - 2.5) continue;
       if (item.z > currZ + 2.5) break;
       if (session.resolvedItems.has(item.id)) continue;
 
+      const isLevel10GroundItem =
+        session.level === 10 &&
+        item.z < LEVEL10_RAMP_LIP_DISTANCE &&
+        !isLevel10SkyHazardKind(item.kind);
+
       const halfDepth =
-        session.level === 4
-          ? item.kind === 'gift' || item.kind === 'golden_gift'
-            ? LEVEL4_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
-            : item.kind === 'cloud_bank'
-              ? LEVEL4_CONFIG.COLLISION_HALF_DEPTH_CLOUD
-              : LEVEL4_CONFIG.COLLISION_HALF_DEPTH_ICICLES
-          : session.level === 2
-            ? item.kind === 'gift' || item.kind === 'golden_gift'
-              ? LEVEL2_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
+        session.level === 10
+          ? isLevel10GroundItem
+            ? getHazardHalfDepth(item.kind)
+            : item.kind === 'gift' || item.kind === 'golden_gift'
+              ? LEVEL10_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
               : item.kind === 'cloud_bank'
-                ? LEVEL2_CONFIG.COLLISION_HALF_DEPTH_CLOUD
-                : LEVEL2_CONFIG.COLLISION_HALF_DEPTH_ICICLES
-            : getHazardHalfDepth(item.kind);
+                ? LEVEL10_CONFIG.COLLISION_HALF_DEPTH_CLOUD
+                : LEVEL10_CONFIG.COLLISION_HALF_DEPTH_ICICLES
+          : session.level === 6
+            ? item.kind === 'gift' || item.kind === 'golden_gift'
+              ? LEVEL6_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
+              : item.kind === 'cloud_bank'
+                ? LEVEL6_CONFIG.COLLISION_HALF_DEPTH_CLOUD
+                : LEVEL6_CONFIG.COLLISION_HALF_DEPTH_ICICLES
+            : session.level === 4
+              ? item.kind === 'gift' || item.kind === 'golden_gift'
+                ? LEVEL4_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
+                : item.kind === 'cloud_bank'
+                  ? LEVEL4_CONFIG.COLLISION_HALF_DEPTH_CLOUD
+                  : LEVEL4_CONFIG.COLLISION_HALF_DEPTH_ICICLES
+              : session.level === 2
+                ? item.kind === 'gift' || item.kind === 'golden_gift'
+                  ? LEVEL2_CONFIG.COLLISION_HALF_DEPTH_FLOATING_GIFT
+                  : item.kind === 'cloud_bank'
+                    ? LEVEL2_CONFIG.COLLISION_HALF_DEPTH_CLOUD
+                    : LEVEL2_CONFIG.COLLISION_HALF_DEPTH_ICICLES
+                : getHazardHalfDepth(item.kind);
 
       // Swept overlap check between [prevZ, currZ] and [item.z - halfDepth, item.z + halfDepth]
       const overlapsZ = currZ >= item.z - halfDepth && prevZ <= item.z + halfDepth;
       if (!overlapsZ) continue;
 
-      if (session.level === 4) {
+      if (session.level === 10) {
+        if (isLevel10GroundItem) {
+          if (!isFullWidthHazard(item.kind) && item.lane !== session.lane) continue;
+        } else if (
+          !doesLevel10ItemCollide(item, session.lane, session.altitude, isLevel10Airborne)
+        ) {
+          continue;
+        }
+      } else if (session.level === 6) {
+        if (!doesLevel6ItemCollide(item, session.lane, session.altitude, isLevel6Airborne)) {
+          continue;
+        }
+      } else if (session.level === 4) {
         if (!doesLevel4ItemCollide(item, session.lane, session.altitude, isLevel4Airborne)) {
           continue;
         }
@@ -684,8 +834,11 @@ export class AuthoritativeRunEngine {
         });
       } else if (isHazardKind(item.kind)) {
         if (
-          session.level !== 2 &&
-          session.level !== 4 &&
+          ((session.level !== 2 &&
+            session.level !== 4 &&
+            session.level !== 6 &&
+            session.level !== 10) ||
+            isLevel10GroundItem) &&
           isHazardAvoided(item.kind, session.jumpRemainingMs, session.duckRemainingMs)
         ) {
           continue;
@@ -757,32 +910,56 @@ export class AuthoritativeRunEngine {
 
   private toPublicState(session: InternalRunSession): AuthoritativeRunState {
     const speed =
-      session.level === 5
-        ? level5SpeedAtSeconds(session.elapsedMs / 1000)
-        : session.level === 4
-          ? level4SpeedAtSeconds(session.elapsedMs / 1000)
-          : session.level === 3
-            ? level3SpeedAtSeconds(session.elapsedMs / 1000)
-            : session.level === 2
-              ? level2SpeedAtSeconds(session.elapsedMs / 1000)
-              : speedAtSeconds(session.elapsedMs / 1000);
+      session.level === 10
+        ? level10SpeedAtSeconds(session.elapsedMs / 1000)
+        : session.level === 9
+          ? level9SpeedAtSeconds(session.elapsedMs / 1000)
+          : session.level === 8
+            ? level8SpeedAtSeconds(session.elapsedMs / 1000)
+            : session.level === 7
+              ? level7SpeedAtSeconds(session.elapsedMs / 1000)
+              : session.level === 6
+                ? level6SpeedAtSeconds(session.elapsedMs / 1000)
+                : session.level === 5
+                  ? level5SpeedAtSeconds(session.elapsedMs / 1000)
+                  : session.level === 4
+                    ? level4SpeedAtSeconds(session.elapsedMs / 1000)
+                    : session.level === 3
+                      ? level3SpeedAtSeconds(session.elapsedMs / 1000)
+                      : session.level === 2
+                        ? level2SpeedAtSeconds(session.elapsedMs / 1000)
+                        : speedAtSeconds(session.elapsedMs / 1000);
     const windSample =
-      session.level === 4
-        ? sampleLevel4CrosswindAt(session.crosswinds, session.distance)
-        : null;
+      session.level === 10
+        ? sampleLevel10CrosswindAt(session.crosswinds, session.distance)
+        : session.level === 6
+          ? sampleLevel6CrosswindAt(session.crosswinds, session.distance)
+          : session.level === 4
+            ? sampleLevel4CrosswindAt(session.crosswinds, session.distance)
+            : null;
     return {
       runId: session.runId,
       level: session.level,
       phase:
-        session.level === 5
-          ? level5PhaseAtDistance(session.distance)
-          : session.level === 4
-            ? level4PhaseAtDistance(session.distance)
-            : session.level === 3
-              ? level3PhaseAtDistance(session.distance)
-              : session.level === 2
-                ? level2PhaseAtDistance(session.distance)
-                : 'ground',
+        session.level === 10
+          ? level10PhaseAtDistance(session.distance)
+          : session.level === 9
+            ? level9PhaseAtDistance(session.distance)
+            : session.level === 8
+              ? level8PhaseAtDistance(session.distance)
+              : session.level === 7
+                ? level7PhaseAtDistance(session.distance)
+                : session.level === 6
+                  ? level6PhaseAtDistance(session.distance)
+                  : session.level === 5
+                    ? level5PhaseAtDistance(session.distance)
+                    : session.level === 4
+                      ? level4PhaseAtDistance(session.distance)
+                      : session.level === 3
+                        ? level3PhaseAtDistance(session.distance)
+                        : session.level === 2
+                          ? level2PhaseAtDistance(session.distance)
+                          : 'ground',
       seed: session.seed,
       status: session.status,
       elapsedMs: Math.round(session.elapsedMs),

@@ -33,6 +33,34 @@ import {
   isLevel4HazardKind,
 } from '../src/shared/level4Core';
 import { LEVEL5_CONFIG, LEVEL5_FINISH_DISTANCE } from '../src/shared/level5Core';
+import {
+  LEVEL6_AURORA_START_DISTANCE,
+  LEVEL6_CONFIG,
+  LEVEL6_FINISH_DISTANCE,
+  LEVEL6_RAMP_LIP_DISTANCE,
+  isLevel6HazardKind,
+} from '../src/shared/level6Core';
+import {
+  LEVEL7_CONFIG,
+  LEVEL7_FINISH_DISTANCE,
+  LEVEL7_LANDING_END_DISTANCE,
+} from '../src/shared/level7Core';
+import {
+  LEVEL8_CONFIG,
+  LEVEL8_FINISH_DISTANCE,
+} from '../src/shared/level8Core';
+import {
+  LEVEL9_CONFIG,
+  LEVEL9_FINISH_DISTANCE,
+} from '../src/shared/level9Core';
+import {
+  LEVEL10_AURORA_START_DISTANCE,
+  LEVEL10_CONFIG,
+  LEVEL10_FINISH_DISTANCE,
+  LEVEL10_RAMP_LIP_DISTANCE,
+  generateLevel10Crosswinds,
+  isLevel10SkyHazardKind,
+} from '../src/shared/level10Core';
 
 test('deterministic course generator spawns strictly the 5 obstacle types with fair spacing and reaction clearance', () => {
   const courseA = generateCourse(20261204);
@@ -1212,6 +1240,872 @@ test('WebSocket protocol starts Level 4 Aurora Flight authoritatively', async ()
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('Level 6 authoritative run handles takeoff, storm->aurora phases, varied crosswinds with counter-steer, 3D dodges, and 75s completion', () => {
+  let clock = 24_000_000;
+  let finishedState: ReturnType<AuthoritativeRunEngine['getRunState']> = null;
+  const engine = new AuthoritativeRunEngine({
+    now: () => clock,
+    onRunFinished: (state) => {
+      finishedState = state;
+    },
+  });
+
+  const started = engine.startRun(6062026, 6);
+  assert.equal(started.level, 6);
+  assert.equal(started.state.level, 6);
+  assert.equal(started.state.phase, 'ascent');
+  assert.equal(started.state.altitude, 1);
+  assert.equal(started.state.durationMs, LEVEL6_CONFIG.RUN_DURATION_MS);
+
+  let seq = 1;
+  let sawTakeoff = false;
+  let sawStormPhase = false;
+  let sawAuroraPhase = false;
+  const gustDirections: number[] = [];
+  let sawCounterSteer = false;
+
+  const send = (action: 'left' | 'right' | 'jump' | 'duck') => {
+    const st = engine.getRunState(started.runId)!;
+    return engine.processInput({
+      runId: started.runId,
+      sessionToken: started.sessionToken,
+      seq: seq++,
+      action,
+      clientTimeMs: st.elapsedMs,
+    });
+  };
+
+  for (let ms = 0; ms < LEVEL6_CONFIG.RUN_DURATION_MS; ms += 100) {
+    const tick = engine.tickRun(started.runId);
+    const state = tick.state;
+    if (!state || state.status !== 'active') break;
+
+    if (state.phase === 'storm') sawStormPhase = true;
+    if (state.phase === 'aurora') sawAuroraPhase = true;
+
+    for (const ev of tick.events) {
+      if (ev.kind === 'takeoff') sawTakeoff = true;
+      if (ev.kind === 'gust' && ev.gustDirection) {
+        gustDirections.push(ev.gustDirection);
+        if (!sawCounterSteer) {
+          const counterAction = ev.gustDirection > 0 ? 'left' : 'right';
+          const res = send(counterAction);
+          assert.equal(res.accepted, true, 'immediate counter-steer after Level 6 crosswind gust must be accepted');
+          sawCounterSteer = true;
+        }
+      }
+    }
+
+    if (state.distance >= LEVEL6_RAMP_LIP_DISTANCE) {
+      const upcoming = started.course.filter(
+        (item) =>
+          isLevel6HazardKind(item.kind) &&
+          item.z > state.distance &&
+          item.z < state.distance + 18,
+      );
+      const blockedHere = upcoming.some(
+        (h) => h.lane === state.lane && (h.altitude ?? 1) === state.altitude,
+      );
+      if (blockedHere) {
+        const isCellBlocked = (l: LaneIndex, a: 0 | 1 | 2) =>
+          upcoming.some((h) => h.lane === l && (h.altitude ?? 1) === a);
+        if (state.altitude > 0 && !isCellBlocked(state.lane, (state.altitude - 1) as 0 | 1 | 2)) {
+          send('duck');
+        } else if (
+          state.altitude < 2 &&
+          !isCellBlocked(state.lane, (state.altitude + 1) as 0 | 1 | 2)
+        ) {
+          send('jump');
+        } else if (state.lane > -1 && !isCellBlocked((state.lane - 1) as LaneIndex, state.altitude)) {
+          send('left');
+        } else if (state.lane < 1 && !isCellBlocked((state.lane + 1) as LaneIndex, state.altitude)) {
+          send('right');
+        }
+      }
+    }
+    clock += 100;
+  }
+
+  const finalTick = engine.tickRun(started.runId);
+  assert.ok(finalTick.state);
+  assert.equal(sawTakeoff, true, 'Level 6 launch ramp must emit authoritative takeoff event');
+  assert.equal(sawStormPhase, true, 'Level 6 must transition into storm phase');
+  assert.equal(sawAuroraPhase, true, 'Level 6 must calm into aurora phase before finish gate');
+  assert.ok(gustDirections.includes(-1), 'Level 6 must include left crosswind gusts');
+  assert.ok(gustDirections.includes(1), 'Level 6 must include right crosswind gusts');
+  assert.equal(sawCounterSteer, true, 'player must be able to counter-steer Level 6 crosswind gusts');
+  assert.equal(finalTick.state.status, 'completed');
+  assert.equal(finalTick.state.level, 6);
+  assert.equal(finalTick.state.lives, 3, 'smart 3D flight + gust counter-steer should clear Level 6 with all 3 lives');
+  assert.ok(Math.abs(finalTick.state.distance - LEVEL6_FINISH_DISTANCE) < 1);
+  assert.ok(finalTick.state.gifts + finalTick.state.goldenGifts >= 4);
+  assert.ok(finalTick.state.score >= GAME_CONFIG.COMPLETION_BONUS_POINTS);
+  assert.ok(finishedState !== null);
+  assert.ok(LEVEL6_AURORA_START_DISTANCE > LEVEL6_RAMP_LIP_DISTANCE);
+});
+
+test('Level 6 accepts orthogonal lane+altitude chords and keeps Aurora segment gust-free', () => {
+  let clock = 26_000_000;
+  const engine = new AuthoritativeRunEngine({ now: () => clock });
+  const started = engine.startRun(606999, 6);
+  let seq = 1;
+
+  while (true) {
+    const st = engine.getRunState(started.runId)!;
+    if (st.status !== 'active' || st.distance >= LEVEL6_RAMP_LIP_DISTANCE + 8) break;
+    clock += 50;
+  }
+
+  const moveRight = engine.processInput({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    seq: seq++,
+    action: 'right',
+    clientTimeMs: engine.getRunState(started.runId)!.elapsedMs,
+  });
+  assert.equal(moveRight.accepted, true);
+  assert.equal(moveRight.state?.lane, 1);
+
+  clock += 4;
+  const climbChord = engine.processInput({
+    runId: started.runId,
+    sessionToken: started.sessionToken,
+    seq: seq++,
+    action: 'jump',
+    clientTimeMs: engine.getRunState(started.runId)!.elapsedMs,
+  });
+  assert.equal(climbChord.accepted, true, 'orthogonal lane+altitude chord in Level 6 must not be rate-limited');
+  assert.equal(climbChord.state?.lane, 1);
+  assert.equal(climbChord.state?.altitude, 2);
+
+  for (let steps = 0; steps < 2000; steps++) {
+    const tick = engine.tickRun(started.runId);
+    const state = tick.state!;
+    if (state.status !== 'active' || state.distance >= LEVEL6_AURORA_START_DISTANCE + 5) break;
+
+    const upcoming = started.course.filter(
+      (item) =>
+        isLevel6HazardKind(item.kind) &&
+        item.z > state.distance &&
+        item.z < state.distance + 18,
+    );
+    if (upcoming.some((h) => h.lane === state.lane && (h.altitude ?? 1) === state.altitude)) {
+      const send = (action: 'left' | 'right' | 'jump' | 'duck') =>
+        engine.processInput({
+          runId: started.runId,
+          sessionToken: started.sessionToken,
+          seq: seq++,
+          action,
+          clientTimeMs: engine.getRunState(started.runId)!.elapsedMs,
+        });
+      const isCellBlocked = (l: LaneIndex, a: 0 | 1 | 2) =>
+        upcoming.some((h) => h.lane === l && (h.altitude ?? 1) === a);
+      if (state.altitude > 0 && !isCellBlocked(state.lane, (state.altitude - 1) as 0 | 1 | 2)) {
+        send('duck');
+      } else if (state.altitude < 2 && !isCellBlocked(state.lane, (state.altitude + 1) as 0 | 1 | 2)) {
+        send('jump');
+      } else if (state.lane > -1 && !isCellBlocked((state.lane - 1) as LaneIndex, state.altitude)) {
+        send('left');
+      } else if (state.lane < 1 && !isCellBlocked((state.lane + 1) as LaneIndex, state.altitude)) {
+        send('right');
+      }
+    }
+    clock += 50;
+  }
+
+  const auroraTick = engine.tickRun(started.runId);
+  assert.equal(auroraTick.state?.status, 'active');
+  assert.equal(auroraTick.state?.phase, 'aurora');
+  assert.equal(auroraTick.state?.activeGustDirection, 0, 'Aurora finale segment must have calm wind (0)');
+  assert.equal(auroraTick.state?.gustWarningDirection, 0, 'Aurora finale segment must have no wind warning (0)');
+});
+
+test('WebSocket protocol starts Level 6 Storm Flight authoritatively', async () => {
+  const { app, attachWebSocket } = createGameServer();
+  const server = http.createServer(app);
+  const wss = attachWebSocket(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`);
+  const nextMessage = () =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      ws.once('message', (data) => resolve(JSON.parse(data.toString())));
+      ws.once('error', reject);
+    });
+
+  try {
+    const connected = await nextMessage();
+    assert.equal(connected.type, 'connected');
+
+    ws.send(JSON.stringify({ type: 'start_run', level: 6 }));
+    const started = await nextMessage();
+    assert.equal(started.type, 'run_started');
+    assert.equal(started.level, 6);
+    const st = started.state as { level: number; phase: string; altitude: number; durationMs: number };
+    assert.equal(st.level, 6);
+    assert.equal(st.phase, 'ascent');
+    assert.equal(st.altitude, 1);
+    assert.equal(st.durationMs, LEVEL6_CONFIG.RUN_DURATION_MS);
+    const course = started.course as Array<{ kind: string }>;
+    assert.ok(course.some((c) => c.kind === 'cloud_bank'));
+    assert.ok(course.some((c) => c.kind === 'hanging_icicles'));
+  } finally {
+    ws.close();
+    wss.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Level 7 authoritative run handles dusk landing, strictly 5 Level 1 obstacle kinds, gifts, and 75s Twilight Village Loop completion', () => {
+  let clock = 77_000_000;
+  let finishedState: ReturnType<AuthoritativeRunEngine['getRunState']> = null;
+  const engine = new AuthoritativeRunEngine({
+    now: () => clock,
+    onRunFinished: (state) => {
+      finishedState = state;
+    },
+  });
+
+  const started = engine.startRun(7072026, 7);
+  assert.equal(started.level, 7);
+  assert.equal(started.state.level, 7);
+  assert.equal(started.state.phase, 'landing');
+  assert.equal(started.state.durationMs, LEVEL7_CONFIG.RUN_DURATION_MS);
+
+  const allowedKinds = new Set([
+    'gift',
+    'golden_gift',
+    'snowman',
+    'pine_branch',
+    'snowdrift',
+    'ice_patch',
+    'fallen_pine',
+  ]);
+  for (const item of started.course) {
+    assert.ok(allowedKinds.has(item.kind), `Unexpected Level 7 item kind: ${item.kind}`);
+  }
+
+  let seq = 1;
+  let sawVillagePhase = false;
+  let sawFinishPhase = false;
+
+  for (let ms = 0; ms < LEVEL7_CONFIG.RUN_DURATION_MS; ms += 100) {
+    const state = engine.getRunState(started.runId)!;
+    if (state.status !== 'active') break;
+    if (state.distance >= LEVEL7_LANDING_END_DISTANCE && state.phase === 'village') {
+      sawVillagePhase = true;
+    }
+    if (state.phase === 'finish') sawFinishPhase = true;
+
+    const upcomingPine = started.course.find(
+      (item) => item.kind === 'fallen_pine' && item.z > state.distance && item.z < state.distance + 8.5,
+    );
+    if (upcomingPine && state.jumpRemainingMs <= 120) {
+      engine.processInput({
+        runId: started.runId,
+        sessionToken: started.sessionToken,
+        seq: seq++,
+        action: 'jump',
+        clientTimeMs: state.elapsedMs,
+      });
+    } else {
+      const upcoming = started.course.filter(
+        (item) =>
+          isHazardKind(item.kind) &&
+          !isFullWidthHazard(item.kind) &&
+          item.z > state.distance &&
+          item.z < state.distance + 13,
+      );
+      const inCurrentLane = upcoming.find((h) => h.lane === state.lane);
+      if (inCurrentLane) {
+        if (inCurrentLane.kind === 'pine_branch' && inCurrentLane.z - state.distance < 8.5) {
+          engine.processInput({
+            runId: started.runId,
+            sessionToken: started.sessionToken,
+            seq: seq++,
+            action: 'duck',
+            clientTimeMs: state.elapsedMs,
+          });
+        } else {
+          const nearLanesBlocked = new Set(
+            upcoming.filter((h) => h.z - state.distance < 11).map((h) => h.lane),
+          );
+          const safeLane = ([-1, 0, 1] as const).find((l) => !nearLanesBlocked.has(l));
+          if (safeLane !== undefined && safeLane !== state.lane) {
+            engine.processInput({
+              runId: started.runId,
+              sessionToken: started.sessionToken,
+              seq: seq++,
+              action: safeLane < state.lane ? 'left' : 'right',
+              clientTimeMs: state.elapsedMs,
+            });
+          }
+        }
+      }
+    }
+    clock += 100;
+  }
+
+  const finalTick = engine.tickRun(started.runId);
+  assert.ok(finalTick.state);
+  assert.equal(finalTick.state.level, 7);
+  assert.equal(finalTick.state.status, 'completed');
+  assert.equal(finalTick.state.elapsedMs, LEVEL7_CONFIG.RUN_DURATION_MS);
+  assert.ok(Math.abs(finalTick.state.distance - LEVEL7_FINISH_DISTANCE) < 1);
+  assert.equal(sawVillagePhase, true);
+  assert.equal(sawFinishPhase, true);
+  assert.ok(finalTick.state.score >= GAME_CONFIG.COMPLETION_BONUS_POINTS);
+  assert.ok(finishedState !== null);
+});
+
+test('WebSocket protocol starts Level 7 Twilight Village Loop authoritatively', async () => {
+  const { app, attachWebSocket } = createGameServer();
+  const server = http.createServer(app);
+  const wss = attachWebSocket(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`);
+  const nextMessage = () =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      ws.once('message', (data) => resolve(JSON.parse(data.toString())));
+      ws.once('error', reject);
+    });
+
+  try {
+    const connected = await nextMessage();
+    assert.equal(connected.type, 'connected');
+
+    ws.send(JSON.stringify({ type: 'start_run', level: 7 }));
+    const started = await nextMessage();
+    assert.equal(started.type, 'run_started');
+    assert.equal(started.level, 7);
+    const st = started.state as { level: number; phase: string; durationMs: number };
+    assert.equal(st.level, 7);
+    assert.equal(st.phase, 'landing');
+    assert.equal(st.durationMs, LEVEL7_CONFIG.RUN_DURATION_MS);
+    const course = started.course as Array<{ kind: string }>;
+    assert.ok(course.some((c) => c.kind === 'gift'));
+    assert.ok(course.some((c) => c.kind === 'snowman'));
+  } finally {
+    ws.close();
+    wss.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Level 8 authoritative run handles village transition, smooth downhill speed cap, strictly 5 Level 1 hazards, gifts, and 80s Deep Pine Descent completion', () => {
+  let clock = 88_000_000;
+  let finishedState: ReturnType<AuthoritativeRunEngine['getRunState']> = null;
+  const engine = new AuthoritativeRunEngine({
+    now: () => clock,
+    onRunFinished: (state) => {
+      finishedState = state;
+    },
+  });
+
+  const started = engine.startRun(8082026, 8);
+  assert.equal(started.level, 8);
+  assert.equal(started.state.level, 8);
+  assert.equal(started.state.phase, 'transition');
+  assert.equal(started.state.durationMs, LEVEL8_CONFIG.RUN_DURATION_MS);
+
+  const allowedKinds = new Set([
+    'gift',
+    'golden_gift',
+    'snowman',
+    'pine_branch',
+    'snowdrift',
+    'ice_patch',
+    'fallen_pine',
+  ]);
+  for (const item of started.course) {
+    assert.ok(allowedKinds.has(item.kind), `Unexpected Level 8 item kind: ${item.kind}`);
+  }
+
+  let seq = 1;
+  let sawDescentPhase = false;
+  let sawFinishPhase = false;
+  let maxObservedSpeed = 0;
+
+  for (let ms = 0; ms < LEVEL8_CONFIG.RUN_DURATION_MS; ms += 100) {
+    const state = engine.getRunState(started.runId)!;
+    if (state.status !== 'active') break;
+    maxObservedSpeed = Math.max(maxObservedSpeed, state.speed);
+    if (state.distance >= LEVEL8_CONFIG.TRANSITION_END_DISTANCE && state.phase === 'descent') {
+      sawDescentPhase = true;
+    }
+    if (state.phase === 'finish') sawFinishPhase = true;
+
+    const upcomingPine = started.course.find(
+      (item) => item.kind === 'fallen_pine' && item.z > state.distance && item.z < state.distance + 9.0,
+    );
+    if (upcomingPine && state.jumpRemainingMs <= 120) {
+      engine.processInput({
+        runId: started.runId,
+        sessionToken: started.sessionToken,
+        seq: seq++,
+        action: 'jump',
+        clientTimeMs: state.elapsedMs,
+      });
+    } else {
+      const upcoming = started.course.filter(
+        (item) =>
+          isHazardKind(item.kind) &&
+          !isFullWidthHazard(item.kind) &&
+          item.z > state.distance &&
+          item.z < state.distance + 13.5,
+      );
+      const inCurrentLane = upcoming.find((h) => h.lane === state.lane);
+      if (inCurrentLane) {
+        if (inCurrentLane.kind === 'pine_branch' && inCurrentLane.z - state.distance < 9.0) {
+          engine.processInput({
+            runId: started.runId,
+            sessionToken: started.sessionToken,
+            seq: seq++,
+            action: 'duck',
+            clientTimeMs: state.elapsedMs,
+          });
+        } else {
+          const nearLanesBlocked = new Set(
+            upcoming.filter((h) => h.z - state.distance < 11.5).map((h) => h.lane),
+          );
+          const safeLane = ([-1, 0, 1] as const).find((l) => !nearLanesBlocked.has(l));
+          if (safeLane !== undefined && safeLane !== state.lane) {
+            engine.processInput({
+              runId: started.runId,
+              sessionToken: started.sessionToken,
+              seq: seq++,
+              action: safeLane < state.lane ? 'left' : 'right',
+              clientTimeMs: state.elapsedMs,
+            });
+          }
+        }
+      }
+    }
+    clock += 100;
+  }
+
+  const finalTick = engine.tickRun(started.runId);
+  assert.ok(finalTick.state);
+  assert.equal(finalTick.state.level, 8);
+  assert.equal(finalTick.state.status, 'completed');
+  assert.equal(finalTick.state.elapsedMs, LEVEL8_CONFIG.RUN_DURATION_MS);
+  assert.ok(Math.abs(finalTick.state.distance - LEVEL8_FINISH_DISTANCE) < 1);
+  assert.ok(maxObservedSpeed <= LEVEL8_CONFIG.MAX_SPEED + 1e-6);
+  assert.equal(sawDescentPhase, true);
+  assert.equal(sawFinishPhase, true);
+  assert.ok(finalTick.state.gifts + finalTick.state.goldenGifts >= 4);
+  assert.ok(finalTick.state.score >= GAME_CONFIG.COMPLETION_BONUS_POINTS);
+  assert.ok(finishedState !== null);
+});
+
+test('WebSocket protocol starts Level 8 Deep Pine Descent authoritatively', async () => {
+  const { app, attachWebSocket } = createGameServer();
+  const server = http.createServer(app);
+  const wss = attachWebSocket(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`);
+  const nextMessage = () =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      ws.once('message', (data) => resolve(JSON.parse(data.toString())));
+      ws.once('error', reject);
+    });
+
+  try {
+    const connected = await nextMessage();
+    assert.equal(connected.type, 'connected');
+
+    ws.send(JSON.stringify({ type: 'start_run', level: 8 }));
+    const started = await nextMessage();
+    assert.equal(started.type, 'run_started');
+    assert.equal(started.level, 8);
+    const st = started.state as { level: number; phase: string; durationMs: number };
+    assert.equal(st.level, 8);
+    assert.equal(st.phase, 'transition');
+    assert.equal(st.durationMs, LEVEL8_CONFIG.RUN_DURATION_MS);
+    const course = started.course as Array<{ kind: string }>;
+    assert.ok(course.some((c) => c.kind === 'gift'));
+    assert.ok(course.some((c) => c.kind === 'snowman'));
+    assert.ok(course.some((c) => c.kind === 'fallen_pine'));
+  } finally {
+    ws.close();
+    wss.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Level 9 authoritative run handles forest-exit transition, speed cap, strictly 5 Level 1 hazards, gifts, and 85s Whiteout Village Run completion', () => {
+  let clock = 99_000_000;
+  let finishedState: ReturnType<AuthoritativeRunEngine['getRunState']> = null;
+  const engine = new AuthoritativeRunEngine({
+    now: () => clock,
+    onRunFinished: (state) => {
+      finishedState = state;
+    },
+  });
+
+  const started = engine.startRun(9092026, 9);
+  assert.equal(started.level, 9);
+  assert.equal(started.state.level, 9);
+  assert.equal(started.state.phase, 'transition');
+  assert.equal(started.state.durationMs, LEVEL9_CONFIG.RUN_DURATION_MS);
+
+  const allowedKinds = new Set([
+    'gift',
+    'golden_gift',
+    'snowman',
+    'pine_branch',
+    'snowdrift',
+    'ice_patch',
+    'fallen_pine',
+  ]);
+  for (const item of started.course) {
+    assert.ok(allowedKinds.has(item.kind), `Unexpected Level 9 item kind: ${item.kind}`);
+  }
+
+  let seq = 1;
+  let sawVillagePhase = false;
+  let sawFinishPhase = false;
+  let maxObservedSpeed = 0;
+
+  for (let ms = 0; ms < LEVEL9_CONFIG.RUN_DURATION_MS; ms += 100) {
+    const state = engine.getRunState(started.runId)!;
+    if (state.status !== 'active') break;
+    maxObservedSpeed = Math.max(maxObservedSpeed, state.speed);
+    if (state.distance >= LEVEL9_CONFIG.TRANSITION_END_DISTANCE && state.phase === 'village') {
+      sawVillagePhase = true;
+    }
+    if (state.phase === 'finish') sawFinishPhase = true;
+
+    const upcomingPine = started.course.find(
+      (item) => item.kind === 'fallen_pine' && item.z > state.distance && item.z < state.distance + 9.0,
+    );
+    if (upcomingPine && state.jumpRemainingMs <= 120) {
+      engine.processInput({
+        runId: started.runId,
+        sessionToken: started.sessionToken,
+        seq: seq++,
+        action: 'jump',
+        clientTimeMs: state.elapsedMs,
+      });
+    } else {
+      const upcoming = started.course.filter(
+        (item) =>
+          isHazardKind(item.kind) &&
+          !isFullWidthHazard(item.kind) &&
+          item.z > state.distance &&
+          item.z < state.distance + 13.5,
+      );
+      const inCurrentLane = upcoming.find((h) => h.lane === state.lane);
+      if (inCurrentLane) {
+        if (inCurrentLane.kind === 'pine_branch' && inCurrentLane.z - state.distance < 9.0) {
+          engine.processInput({
+            runId: started.runId,
+            sessionToken: started.sessionToken,
+            seq: seq++,
+            action: 'duck',
+            clientTimeMs: state.elapsedMs,
+          });
+        } else {
+          const nearLanesBlocked = new Set(
+            upcoming.filter((h) => h.z - state.distance < 11.5).map((h) => h.lane),
+          );
+          const safeLane = ([-1, 0, 1] as const).find((l) => !nearLanesBlocked.has(l));
+          if (safeLane !== undefined && safeLane !== state.lane) {
+            engine.processInput({
+              runId: started.runId,
+              sessionToken: started.sessionToken,
+              seq: seq++,
+              action: safeLane < state.lane ? 'left' : 'right',
+              clientTimeMs: state.elapsedMs,
+            });
+          }
+        }
+      }
+    }
+    clock += 100;
+  }
+
+  const finalTick = engine.tickRun(started.runId);
+  assert.ok(finalTick.state);
+  assert.equal(finalTick.state.level, 9);
+  assert.equal(finalTick.state.status, 'completed');
+  assert.equal(finalTick.state.elapsedMs, LEVEL9_CONFIG.RUN_DURATION_MS);
+  assert.ok(Math.abs(finalTick.state.distance - LEVEL9_FINISH_DISTANCE) < 1);
+  assert.ok(maxObservedSpeed <= LEVEL9_CONFIG.MAX_SPEED + 1e-6);
+  assert.equal(sawVillagePhase, true);
+  assert.equal(sawFinishPhase, true);
+  assert.ok(finalTick.state.gifts + finalTick.state.goldenGifts >= 4);
+  assert.ok(finalTick.state.score >= GAME_CONFIG.COMPLETION_BONUS_POINTS);
+  assert.ok(finishedState !== null);
+});
+
+test('WebSocket protocol starts Level 9 Whiteout Village Run authoritatively', async () => {
+  const { app, attachWebSocket } = createGameServer();
+  const server = http.createServer(app);
+  const wss = attachWebSocket(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`);
+  const nextMessage = () =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      ws.once('message', (data) => resolve(JSON.parse(data.toString())));
+      ws.once('error', reject);
+    });
+
+  try {
+    const connected = await nextMessage();
+    assert.equal(connected.type, 'connected');
+
+    ws.send(JSON.stringify({ type: 'start_run', level: 9 }));
+    const started = await nextMessage();
+    assert.equal(started.type, 'run_started');
+    assert.equal(started.level, 9);
+    const st = started.state as { level: number; phase: string; durationMs: number };
+    assert.equal(st.level, 9);
+    assert.equal(st.phase, 'transition');
+    assert.equal(st.durationMs, LEVEL9_CONFIG.RUN_DURATION_MS);
+    const course = started.course as Array<{ kind: string }>;
+    assert.ok(course.some((c) => c.kind === 'gift'));
+    assert.ok(course.some((c) => c.kind === 'snowman'));
+    assert.ok(course.some((c) => c.kind === 'fallen_pine'));
+  } finally {
+    ws.close();
+    wss.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Level 10 authoritative run handles blizzard Escape ground hazards, safe ramp takeoff, 3D Final Flight crosswinds, sparser Aurora Finish, and 90s completion', () => {
+  let clock = 32_000_000;
+  let finishedState: ReturnType<AuthoritativeRunEngine['getRunState']> = null;
+  const engine = new AuthoritativeRunEngine({
+    now: () => clock,
+    onRunFinished: (state) => {
+      finishedState = state;
+    },
+  });
+
+  const started = engine.startRun(10102026, 10);
+  assert.equal(started.level, 10);
+  assert.equal(started.state.level, 10);
+  assert.equal(started.state.phase, 'escape');
+  assert.equal(started.state.altitude, 1);
+  assert.equal(started.state.durationMs, LEVEL10_CONFIG.RUN_DURATION_MS);
+
+  // Escape road ground hazards stay well clear of takeoff lip and use strictly Level 1 ground types
+  const escapeHazards = started.course.filter(
+    (item) => item.z < LEVEL10_RAMP_LIP_DISTANCE && isHazardKind(item.kind),
+  );
+  assert.ok(escapeHazards.length >= 6, 'Level 10 Escape must include ground hazards before takeoff ramp');
+  const fallenPines = escapeHazards.filter((h) => h.kind === 'fallen_pine');
+  for (const pine of fallenPines) {
+    assert.ok(
+      pine.z <= LEVEL10_RAMP_LIP_DISTANCE - 95,
+      `fallen_pine at ${pine.z} must not sit near ramp takeoff lip (${LEVEL10_RAMP_LIP_DISTANCE})`,
+    );
+  }
+
+  // Aurora Finish crosswinds must stop well before LEVEL10_AURORA_START_DISTANCE
+  const crosswinds = generateLevel10Crosswinds(10102026);
+  assert.ok(crosswinds.length >= 6);
+  for (const cw of crosswinds) {
+    assert.ok(cw.activeEndZ < LEVEL10_AURORA_START_DISTANCE);
+  }
+
+  let seq = 1;
+  let sawEscapePhase = false;
+  let sawTakeoffEvent = false;
+  let sawTakeoffPhase = false;
+  let sawFlightPhase = false;
+  let sawAuroraPhase = false;
+  let sawFinishPhase = false;
+  const gustDirections: number[] = [];
+  let sawCounterSteer = false;
+
+  const send = (action: 'left' | 'right' | 'jump' | 'duck') => {
+    const st = engine.getRunState(started.runId)!;
+    return engine.processInput({
+      runId: started.runId,
+      sessionToken: started.sessionToken,
+      seq: seq++,
+      action,
+      clientTimeMs: st.elapsedMs,
+    });
+  };
+
+  for (let ms = 0; ms < LEVEL10_CONFIG.RUN_DURATION_MS; ms += 100) {
+    const tick = engine.tickRun(started.runId);
+    const state = tick.state;
+    if (!state || state.status !== 'active') break;
+
+    if (state.phase === 'escape') sawEscapePhase = true;
+    if (state.phase === 'takeoff') sawTakeoffPhase = true;
+    if (state.phase === 'flight') sawFlightPhase = true;
+    if (state.phase === 'aurora') sawAuroraPhase = true;
+    if (state.phase === 'finish') sawFinishPhase = true;
+
+    for (const ev of tick.events) {
+      if (ev.kind === 'takeoff') sawTakeoffEvent = true;
+      if (ev.kind === 'gust' && ev.gustDirection) {
+        gustDirections.push(ev.gustDirection);
+        assert.ok(
+          state.distance < LEVEL10_AURORA_START_DISTANCE,
+          'Aurora Finish phase must remain gust-free',
+        );
+        if (!sawCounterSteer) {
+          const counterAction = ev.gustDirection > 0 ? 'left' : 'right';
+          const res = send(counterAction);
+          assert.equal(res.accepted, true, 'immediate counter-steer after Level 10 crosswind gust must be accepted');
+          sawCounterSteer = true;
+        }
+      }
+    }
+
+    if (state.distance < LEVEL10_RAMP_LIP_DISTANCE) {
+      // Ground Escape dodging (Level 1 hazard rules)
+      const upcomingPine = started.course.find(
+        (item) =>
+          item.z < LEVEL10_RAMP_LIP_DISTANCE &&
+          item.kind === 'fallen_pine' &&
+          item.z > state.distance &&
+          item.z < state.distance + 8.5,
+      );
+      if (upcomingPine && state.jumpRemainingMs <= 120) {
+        send('jump');
+      } else {
+        const upcomingGround = started.course.filter(
+          (item) =>
+            item.z < LEVEL10_RAMP_LIP_DISTANCE &&
+            isHazardKind(item.kind) &&
+            !isFullWidthHazard(item.kind) &&
+            item.z > state.distance &&
+            item.z < state.distance + 13.0,
+        );
+        const inCurrentLane = upcomingGround.find((h) => h.lane === state.lane);
+        if (inCurrentLane) {
+          if (inCurrentLane.kind === 'pine_branch' && inCurrentLane.z - state.distance < 8.5) {
+            send('duck');
+          } else {
+            const nearBlocked = new Set(
+              upcomingGround.filter((h) => h.z - state.distance < 11.0).map((h) => h.lane),
+            );
+            const safeLane = ([-1, 0, 1] as const).find((l) => !nearBlocked.has(l));
+            if (safeLane !== undefined && safeLane !== state.lane) {
+              send(safeLane < state.lane ? 'left' : 'right');
+            }
+          }
+        }
+      }
+    } else {
+      // Airborne Final Flight + Aurora 3D dodging
+      const upcomingSky = started.course.filter(
+        (item) =>
+          isLevel10SkyHazardKind(item.kind) &&
+          item.z > state.distance &&
+          item.z < state.distance + 19,
+      );
+      const blockedHere = upcomingSky.some(
+        (h) => h.lane === state.lane && (h.altitude ?? 1) === state.altitude,
+      );
+      if (blockedHere) {
+        const isCellBlocked = (l: LaneIndex, a: 0 | 1 | 2) =>
+          upcomingSky.some((h) => h.lane === l && (h.altitude ?? 1) === a);
+        if (state.altitude > 0 && !isCellBlocked(state.lane, (state.altitude - 1) as 0 | 1 | 2)) {
+          send('duck');
+        } else if (
+          state.altitude < 2 &&
+          !isCellBlocked(state.lane, (state.altitude + 1) as 0 | 1 | 2)
+        ) {
+          send('jump');
+        } else if (state.lane > -1 && !isCellBlocked((state.lane - 1) as LaneIndex, state.altitude)) {
+          send('left');
+        } else if (state.lane < 1 && !isCellBlocked((state.lane + 1) as LaneIndex, state.altitude)) {
+          send('right');
+        }
+      }
+    }
+
+    clock += 100;
+  }
+
+  const finalTick = engine.tickRun(started.runId);
+  assert.ok(finalTick.state);
+  assert.equal(sawEscapePhase, true);
+  assert.equal(sawTakeoffEvent, true, 'Level 10 ramp takeoff must emit authoritative takeoff event');
+  assert.equal(sawTakeoffPhase, true);
+  assert.equal(sawFlightPhase, true);
+  assert.equal(sawAuroraPhase, true);
+  assert.equal(sawFinishPhase, true);
+  assert.ok(gustDirections.includes(-1), 'Level 10 Final Flight must include left crosswinds');
+  assert.ok(gustDirections.includes(1), 'Level 10 Final Flight must include right crosswinds');
+  assert.equal(sawCounterSteer, true);
+  assert.equal(finalTick.state.level, 10);
+  assert.equal(finalTick.state.status, 'completed');
+  assert.equal(finalTick.state.elapsedMs, LEVEL10_CONFIG.RUN_DURATION_MS);
+  assert.equal(
+    finalTick.state.lives,
+    3,
+    'fair Escape dodging + ramp launch + 3D Final Flight + gust counter-steer should clear Level 10 with all 3 lives',
+  );
+  assert.ok(Math.abs(finalTick.state.distance - LEVEL10_FINISH_DISTANCE) < 1);
+  assert.ok(finalTick.state.gifts + finalTick.state.goldenGifts >= 4);
+  assert.ok(finalTick.state.score >= GAME_CONFIG.COMPLETION_BONUS_POINTS);
+  assert.ok(finishedState !== null);
+});
+
+test('WebSocket protocol starts Level 10 Final Aurora Delivery authoritatively', async () => {
+  const { app, attachWebSocket } = createGameServer();
+  const server = http.createServer(app);
+  const wss = attachWebSocket(server);
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const ws = new WebSocket(`ws://127.0.0.1:${addr.port}/ws`);
+  const nextMessage = () =>
+    new Promise<Record<string, unknown>>((resolve, reject) => {
+      ws.once('message', (data) => resolve(JSON.parse(data.toString())));
+      ws.once('error', reject);
+    });
+
+  try {
+    const connected = await nextMessage();
+    assert.equal(connected.type, 'connected');
+
+    ws.send(JSON.stringify({ type: 'start_run', level: 10 }));
+    const started = await nextMessage();
+    assert.equal(started.type, 'run_started');
+    assert.equal(started.level, 10);
+    const st = started.state as { level: number; phase: string; altitude: number; durationMs: number };
+    assert.equal(st.level, 10);
+    assert.equal(st.phase, 'escape');
+    assert.equal(st.altitude, 1);
+    assert.equal(st.durationMs, LEVEL10_CONFIG.RUN_DURATION_MS);
+    const course = started.course as Array<{ kind: string }>;
+    assert.ok(course.some((c) => c.kind === 'gift'));
+    assert.ok(course.some((c) => c.kind === 'snowman'));
+    assert.ok(course.some((c) => c.kind === 'cloud_bank'));
+    assert.ok(course.some((c) => c.kind === 'hanging_icicles'));
+  } finally {
+    ws.close();
+    wss.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+
+
 
 
 

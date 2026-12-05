@@ -11,6 +11,7 @@ export interface EntityVisual {
   spinTarget: THREE.Group | null;
   collected: boolean;
   collectAnim: number;
+  baseY: number;
 }
 
 export interface CourseCurveFrame {
@@ -18,6 +19,8 @@ export interface CourseCurveFrame {
   yaw: number;
   rightX: number;
   rightZ: number;
+  elevationY?: number;
+  pitchRad?: number;
 }
 
 export interface CourseEntitiesOptions {
@@ -979,10 +982,14 @@ export function createCourseEntities(
 
       group.visible = false;
       const worldX = item.kind === 'fallen_pine' ? 0 : laneToWorldX(item.lane);
+      let baseY = 0;
       if (curveFrameAt) {
         const f = curveFrameAt(item.z);
-        group.position.set(f.centerX + worldX * f.rightX, 0, -item.z + worldX * f.rightZ);
+        baseY = f.elevationY ?? 0;
+        group.rotation.order = 'YXZ';
+        group.position.set(f.centerX + worldX * f.rightX, baseY, -item.z + worldX * f.rightZ);
         group.rotation.y = f.yaw;
+        group.rotation.x = f.pitchRad ?? 0;
       } else {
         group.position.set(worldX, 0, -item.z);
       }
@@ -994,6 +1001,7 @@ export function createCourseEntities(
         spinTarget,
         collected: false,
         collectAnim: 0,
+        baseY,
       };
       orderedVisuals.push(visual);
       visualsById.set(item.id, visual);
@@ -1037,7 +1045,7 @@ export function createCourseEntities(
         } else if (v.spinTarget) {
           v.group.visible = true;
           if (!curveFrameAt) v.group.position.z = relZ;
-          v.group.position.y = v.collectAnim * 2.2;
+          v.group.position.y = v.baseY + v.collectAnim * 2.2;
           const s = Math.max(0.01, 1 - v.collectAnim);
           v.group.scale.setScalar(s);
         } else {
@@ -1050,7 +1058,7 @@ export function createCourseEntities(
       if (!curveFrameAt) {
         v.group.position.z = relZ;
       }
-      v.group.position.y = 0;
+      v.group.position.y = v.baseY;
       v.group.scale.setScalar(1);
 
       if (v.spinTarget) {

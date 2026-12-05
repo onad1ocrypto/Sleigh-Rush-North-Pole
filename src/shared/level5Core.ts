@@ -267,21 +267,24 @@ export function generateLevel5Course(seed: number): CourseItem[] {
 
     // Full-road jumpable fallen_pine ONLY on straight/low-curvature sightlines with generous approach & landing space
     const pineCandidateZ = Math.round((z + 5) * 10) / 10;
+    const pineApproachFrame = level5RoadFrameAt(pineCandidateZ - 8);
     const pineFrame = level5RoadFrameAt(pineCandidateZ);
     const pineAheadFrame = level5RoadFrameAt(pineCandidateZ + 18);
     const canSpawnFallenPine =
-      absCurv < LEVEL5_CONFIG.FALLEN_PINE_CURVATURE_LIMIT &&
+      Math.abs(pineApproachFrame.curvature) < LEVEL5_CONFIG.FALLEN_PINE_CURVATURE_LIMIT &&
       Math.abs(pineFrame.curvature) < LEVEL5_CONFIG.FALLEN_PINE_CURVATURE_LIMIT &&
       Math.abs(pineFrame.slopeDxDz) < 0.14 &&
       Math.abs(pineAheadFrame.curvature) < LEVEL5_CONFIG.BLIND_APEX_CURVATURE_LIMIT &&
-      z - lastFallenPineZ >= 135 &&
-      z - lastHazardZ >= 27 &&
-      pineCandidateZ < maxZ - 36;
+      pineCandidateZ - lastFallenPineZ >= 120 &&
+      pineCandidateZ - lastHazardZ >= 25 &&
+      pineCandidateZ < maxZ - 34;
 
     const wantFallenPine =
       canSpawnFallenPine &&
-      ((missingKind === 'fallen_pine' && rowIndex >= 4) ||
-        (rowIndex >= 4 && rng() < (progress < 0.35 ? 0.28 : 0.34)));
+      rowIndex >= 4 &&
+      (missingKind === 'fallen_pine' ||
+        Math.abs(pineFrame.curvature) < 0.00025 ||
+        rng() < 0.65);
 
     if (wantFallenPine) {
       const pineZ = pineCandidateZ;

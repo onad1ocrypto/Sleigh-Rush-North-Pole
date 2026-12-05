@@ -976,10 +976,10 @@ export function createLevel5Scene(
   curveAlignGroup.add(worldScrollGroup);
 
   // --- 1. Christmas Eve Twilight Sky, Twinkling Stars, Moon, Clouds & Dual-Layer Alpine Mountains ---
-  const skyGeo = new THREE.SphereGeometry(285, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(265, 32, 20);
   const skyMat = new THREE.MeshBasicMaterial({
     map: textures.skyTexture,
-    color: '#ebe2ff', // Subtle festive indigo-twilight atmosphere variation (no new image!)
+    color: '#f2ebff',
     side: THREE.BackSide,
     fog: false,
     depthWrite: false,
@@ -991,10 +991,10 @@ export function createLevel5Scene(
   const moonDir = moonPos.clone().normalize();
 
   const moonOuterHaloMat = new THREE.SpriteMaterial({
-    map: textures.fairyGlowSprite,
+    map: textures.warmGlowSprite,
     color: '#9ecaff',
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.3,
     fog: false,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -1092,7 +1092,7 @@ export function createLevel5Scene(
   });
   const farAlpineMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
-    side: THREE.DoubleSide,
+    map: textures.mountainTexture,
     fog: false,
   });
   skyBackdropGroup.add(new THREE.Mesh(farAlpineGeo, farAlpineMat));
@@ -1115,7 +1115,7 @@ export function createLevel5Scene(
   });
   const midAlpineMat = new THREE.MeshBasicMaterial({
     vertexColors: true,
-    side: THREE.DoubleSide,
+    map: textures.mountainTexture,
     fog: false,
   });
   skyBackdropGroup.add(new THREE.Mesh(midAlpineGeo, midAlpineMat));
@@ -1281,7 +1281,7 @@ export function createLevel5Scene(
   l5RoadBump.wrapT = THREE.RepeatWrapping;
   l5RoadBump.needsUpdate = true;
 
-  const l5SnowFloorTex = textures.snowFloor.clone();
+  const l5SnowFloorTex = textures.snowBankAlbedo.clone();
   l5SnowFloorTex.repeat.set(1, 1);
   l5SnowFloorTex.wrapS = THREE.RepeatWrapping;
   l5SnowFloorTex.wrapT = THREE.RepeatWrapping;

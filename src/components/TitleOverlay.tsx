@@ -10,7 +10,13 @@ interface TitleOverlayProps {
   onStartLevel3: () => void;
   onStartLevel4: () => void;
   onStartLevel5: () => void;
+  onStartLevel6: () => void;
+  onStartLevel7: () => void;
+  onStartLevel8: () => void;
+  onStartLevel9: () => void;
+  onStartLevel10: () => void;
   onRefreshLeaderboard: () => void;
+  onRetryEngine?: () => void;
 }
 
 const HERO_IMAGE_SRC = '/assets/aistudio/sleigh-rush-homepage-hero-four-reindeer_874f4fa7.png';
@@ -23,7 +29,13 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onStartLevel3,
   onStartLevel4,
   onStartLevel5,
+  onStartLevel6,
+  onStartLevel7,
+  onStartLevel8,
+  onStartLevel9,
+  onStartLevel10,
   onRefreshLeaderboard,
+  onRetryEngine,
 }) => {
   const [showBoard, setShowBoard] = useState(false);
   const [heroFailed, setHeroFailed] = useState(false);
@@ -96,16 +108,27 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
           )}
         </div>
 
-        {/* Center error banner ONLY if a required GLB fails to load */}
+        {/* Center error banner ONLY if WebGL context or a required GLB fails */}
         {hud.modelError && (
           <div
             role="alert"
             className="mx-auto max-w-lg rounded-2xl border-2 border-[#f26b6b] bg-[#1e0d14]/95 px-5 py-4 text-center text-sm text-[#ffe3e3] shadow-2xl"
           >
             <p className="font-bold uppercase tracking-wider text-[#ff9191]">
-              Required 3D Asset Missing
+              {hud.modelError.toLowerCase().includes('webgl')
+                ? '3D Graphics (WebGL) Unavailable'
+                : 'Required 3D Asset Missing'}
             </p>
             <p className="mt-1">{hud.modelError}</p>
+            {hud.modelError.toLowerCase().includes('webgl') && onRetryEngine && (
+              <button
+                type="button"
+                onClick={onRetryEngine}
+                className="mt-3 cursor-pointer rounded-xl border border-[#ffe285]/70 bg-[#2d1a24] px-4 py-1.5 text-xs font-bold tracking-wide text-[#ffe9b3] transition-colors hover:bg-[#442535]"
+              >
+                Retry 3D Graphics
+              </button>
+            )}
           </div>
         )}
 
@@ -172,7 +195,11 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               }}
               className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#ffe285] bg-[#d61f2c] px-9 py-3.5 text-xl font-bold tracking-wide text-[#fff9ec] shadow-[0_6px_0_#7a121b,0_14px_28px_rgba(4,12,26,0.72)] transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#e62937] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe285] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {hud.modelsReady ? 'Launch Sleigh' : 'Loading 3D Sleigh...'}
+              {hud.modelsReady
+                ? 'Launch Sleigh'
+                : hud.modelError
+                  ? '3D Engine Unavailable'
+                  : 'Loading 3D Sleigh...'}
             </button>
 
             {hud.level2Unlocked && (
@@ -228,6 +255,76 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#ffe285] bg-[#a86a12]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#fff9e8] shadow-[0_5px_0_#593605,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#c27b17] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe285] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Level 5: Twisty Road
+              </button>
+            )}
+
+            {hud.level6Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel6();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#b4c6ff] bg-[#2a4585]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#f4f7ff] shadow-[0_5px_0_#14234a,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#3657a6] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b4c6ff] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 6: Storm Flight
+              </button>
+            )}
+
+            {hud.level7Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel7();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#f2c894] bg-[#46367a]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#fff7eb] shadow-[0_5px_0_#211742,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#574494] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2c894] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 7: Twilight Village Loop
+              </button>
+            )}
+
+            {hud.level8Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel8();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#7de8b2] bg-[#144735]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#effff6] shadow-[0_5px_0_#09241b,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#1a5c45] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7de8b2] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 8: Deep Pine Descent
+              </button>
+            )}
+
+            {hud.level9Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel9();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#c2e0ff] bg-[#1e4370]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#f2f8ff] shadow-[0_5px_0_#0e223d,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#27568f] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c2e0ff] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 9: Whiteout Village Run
+              </button>
+            )}
+
+            {hud.level10Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel10();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#7af5d8] bg-[#145e5b]/95 px-6 py-3.5 text-base font-bold tracking-wide text-[#effffc] shadow-[0_5px_0_#092e2c,0_12px_24px_rgba(4,12,26,0.68)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#1a7874] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7af5d8] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 10: Final Aurora Delivery
               </button>
             )}
 

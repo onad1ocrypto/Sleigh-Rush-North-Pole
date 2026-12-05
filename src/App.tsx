@@ -20,6 +20,11 @@ const INITIAL_HUD: HudSnapshot = {
   level3Unlocked: false,
   level4Unlocked: false,
   level5Unlocked: false,
+  level6Unlocked: false,
+  level7Unlocked: false,
+  level8Unlocked: false,
+  level9Unlocked: false,
+  level10Unlocked: false,
   activeGustDirection: 0,
   gustWarningDirection: 0,
   showFlightHint: false,
@@ -65,36 +70,62 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Mount Three.js WebGLRenderer once in isolated container (never torn down by React HUD updates)
-  useEffect(() => {
+  const mountEngine = useCallback(() => {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
 
-    const engine = new SleighRushEngine(mountEl, {
-      onHudUpdate: (snapshot) => {
-        const prevScreen = hudScreenRef.current;
-        hudScreenRef.current = snapshot.screen;
-        setHud(snapshot);
-        if (prevScreen !== 'gameover' && snapshot.screen === 'gameover') {
-          void engine
-            .fetchLeaderboard()
-            .then((entries) => setLeaderboard(entries))
-            .catch(() => {});
-        }
-      },
-    });
+    if (engineRef.current) {
+      engineRef.current.dispose();
+      engineRef.current = null;
+    }
 
-    engineRef.current = engine;
-    void engine
-      .fetchLeaderboard()
-      .then((entries) => setLeaderboard(entries))
-      .catch(() => {});
+    try {
+      const engine = new SleighRushEngine(mountEl, {
+        onHudUpdate: (snapshot) => {
+          const prevScreen = hudScreenRef.current;
+          hudScreenRef.current = snapshot.screen;
+          setHud(snapshot);
+          if (prevScreen !== 'gameover' && snapshot.screen === 'gameover') {
+            void engine
+              .fetchLeaderboard()
+              .then((entries) => setLeaderboard(entries))
+              .catch(() => {});
+          }
+        },
+      });
 
+      engineRef.current = engine;
+      void engine
+        .fetchLeaderboard()
+        .then((entries) => setLeaderboard(entries))
+        .catch(() => {});
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'WebGL2 3D graphics context could not be created in this browser.';
+      setHud((prev) => ({
+        ...prev,
+        modelsReady: false,
+        modelError: message,
+      }));
+      void fetch('/api/leaderboard')
+        .then((res) => (res.ok ? (res.json() as Promise<{ entries?: LeaderboardEntry[] }>) : null))
+        .then((data) => {
+          if (data?.entries) setLeaderboard(data.entries);
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  // Mount Three.js WebGLRenderer once in isolated container (never torn down by React HUD updates)
+  useEffect(() => {
+    mountEngine();
     return () => {
-      engine.dispose();
+      engineRef.current?.dispose();
       engineRef.current = null;
     };
-  }, []);
+  }, [mountEngine]);
 
   // Auto-hide first-run control hint after 7 seconds of active play
   useEffect(() => {
@@ -273,7 +304,13 @@ export default function App() {
           onStartLevel3={() => handleStartLevel(3)}
           onStartLevel4={() => handleStartLevel(4)}
           onStartLevel5={() => handleStartLevel(5)}
+          onStartLevel6={() => handleStartLevel(6)}
+          onStartLevel7={() => handleStartLevel(7)}
+          onStartLevel8={() => handleStartLevel(8)}
+          onStartLevel9={() => handleStartLevel(9)}
+          onStartLevel10={() => handleStartLevel(10)}
           onRefreshLeaderboard={refreshLeaderboard}
+          onRetryEngine={mountEngine}
         />
       ) : (
         <GameHud

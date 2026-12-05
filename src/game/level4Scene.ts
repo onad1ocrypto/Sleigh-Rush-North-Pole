@@ -11,6 +11,7 @@ import {
   level4LaneToWorldX,
   level4PathElevationAt,
 } from '../shared/level4Core';
+import { FLIGHT_CAMERA_CONFIG } from '../shared/flightCamera';
 import { chromaKeyCloudMagentaRgba } from './level2CloudKeying';
 import type { ProceduralTexturePack } from './textures';
 
@@ -2125,8 +2126,8 @@ export function createLevel4Scene(
     }
 
     // Cull & animate visible course entities (storm clouds, hanging icicle curtains, airborne presents)
-    const minVisZ = distance - 18;
-    const maxVisZ = distance + 155;
+    const minVisZ = distance - FLIGHT_CAMERA_CONFIG.OBSTACLE_VISIBLE_BEHIND_M;
+    const maxVisZ = distance + FLIGHT_CAMERA_CONFIG.OBSTACLE_VISIBLE_AHEAD_M;
 
     for (let i = 0; i < entityList.length; i++) {
       const e = entityList[i];
