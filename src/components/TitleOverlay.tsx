@@ -8,6 +8,8 @@ interface TitleOverlayProps {
   onStart: () => void;
   onStartLevel2: () => void;
   onStartLevel3: () => void;
+  onStartLevel4: () => void;
+  onStartLevel5: () => void;
   onRefreshLeaderboard: () => void;
 }
 
@@ -19,6 +21,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onStart,
   onStartLevel2,
   onStartLevel3,
+  onStartLevel4,
+  onStartLevel5,
   onRefreshLeaderboard,
 }) => {
   const [showBoard, setShowBoard] = useState(false);
@@ -196,6 +200,34 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#86f2a6] bg-[#1b693c]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#f2fff6] shadow-[0_5px_0_#0d3b20,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#22824b] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#86f2a6] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Level 3: Pine Forest
+              </button>
+            )}
+
+            {hud.level4Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel4();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#8eeeff] bg-[#165e82]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#f0fbff] shadow-[0_5px_0_#0b344a,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#1e78a6] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8eeeff] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 4: Aurora Flight
+              </button>
+            )}
+
+            {hud.level5Unlocked && (
+              <button
+                type="button"
+                disabled={!hud.modelsReady || Boolean(hud.modelError)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onStartLevel5();
+                }}
+                className="font-display cursor-pointer whitespace-nowrap shrink-0 rounded-2xl border-2 border-[#ffe285] bg-[#a86a12]/94 px-6 py-3.5 text-base font-bold tracking-wide text-[#fff9e8] shadow-[0_5px_0_#593605,0_12px_24px_rgba(4,12,26,0.62)] backdrop-blur-sm transition-transform duration-150 hover:-translate-y-0.5 hover:bg-[#c27b17] active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffe285] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Level 5: Twisty Road
               </button>
             )}
 

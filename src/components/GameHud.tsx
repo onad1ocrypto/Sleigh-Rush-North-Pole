@@ -92,8 +92,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [nameSaved, setNameSaved] = useState(false);
 
   const isLevel2Airborne =
-    hud.level === 2 &&
+    (hud.level === 2 || hud.level === 4) &&
     (hud.phase === 'takeoff' || hud.phase === 'flight' || hud.phase === 'finish');
+  const windDir = hud.activeGustDirection || hud.gustWarningDirection;
 
   const progressPct = Math.min(
     100,
@@ -153,14 +154,26 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Top-Center (Desktop/Tablet): Ultra-slim Distance + Timer bar with bottom micro progress */}
         <div className="relative hidden shrink-0 overflow-hidden rounded-xl border border-white/15 bg-[#09182d]/65 px-3 py-1.5 shadow-[0_4px_14px_rgba(4,12,26,0.32)] backdrop-blur-md sm:block">
           <div className="flex items-center gap-2.5 whitespace-nowrap text-sm font-bold text-[#f8f5ec] tabular-nums">
-            {(hud.level === 2 || hud.level === 3) && (
+            {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
               <>
                 <span
                   className={`font-display text-xs tracking-wider ${
-                    hud.level === 3 ? 'text-[#86f2a6]' : 'text-[#7af5d8]'
+                    hud.level === 5
+                      ? 'text-[#ffd978]'
+                      : hud.level === 4
+                        ? 'text-[#8eeeff]'
+                        : hud.level === 3
+                          ? 'text-[#86f2a6]'
+                          : 'text-[#7af5d8]'
                   }`}
                 >
-                  {hud.level === 3 ? 'L3' : 'L2'}
+                  {hud.level === 5
+                    ? 'L5'
+                    : hud.level === 4
+                      ? 'L4'
+                      : hud.level === 3
+                        ? 'L3'
+                        : 'L2'}
                 </span>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -205,15 +218,34 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </>
             )}
+            {hud.level === 4 && windDir !== 0 && (
+              <>
+                <span className="text-white/30" aria-hidden="true">
+                  &middot;
+                </span>
+                <span
+                  data-testid="hud-wind"
+                  className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                    hud.activeGustDirection !== 0 ? 'text-[#9ff6ff]' : 'text-[#bfe4ff]'
+                  }`}
+                >
+                  {windDir > 0 ? 'WIND →' : '← WIND'}
+                </span>
+              </>
+            )}
           </div>
           <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
             <div
               className={`h-full transition-all duration-150 ${
-                hud.level === 3
-                  ? 'bg-[#6ae892]'
-                  : hud.level === 2
-                    ? 'bg-[#56f0c8]'
-                    : 'bg-[#f2c14e]'
+                hud.level === 5
+                  ? 'bg-[#f4c451]'
+                  : hud.level === 4
+                    ? 'bg-[#6ed8ff]'
+                    : hud.level === 3
+                      ? 'bg-[#6ae892]'
+                      : hud.level === 2
+                        ? 'bg-[#56f0c8]'
+                        : 'bg-[#f2c14e]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -298,14 +330,26 @@ export const GameHud: React.FC<GameHudProps> = ({
       <div className="pointer-events-none fixed right-2.5 top-[50px] z-20 sm:hidden">
         <div className="relative overflow-hidden rounded-lg border border-white/15 bg-[#09182d]/65 px-2.5 py-1 shadow-sm backdrop-blur-md">
           <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-[#f8f5ec] tabular-nums">
-            {(hud.level === 2 || hud.level === 3) && (
+            {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
               <>
                 <span
                   className={`font-display text-[11px] ${
-                    hud.level === 3 ? 'text-[#86f2a6]' : 'text-[#7af5d8]'
+                    hud.level === 5
+                      ? 'text-[#ffd978]'
+                      : hud.level === 4
+                        ? 'text-[#8eeeff]'
+                        : hud.level === 3
+                          ? 'text-[#86f2a6]'
+                          : 'text-[#7af5d8]'
                   }`}
                 >
-                  {hud.level === 3 ? 'L3' : 'L2'}
+                  {hud.level === 5
+                    ? 'L5'
+                    : hud.level === 4
+                      ? 'L4'
+                      : hud.level === 3
+                        ? 'L3'
+                        : 'L2'}
                 </span>
                 <span className="text-white/30" aria-hidden="true">
                   &middot;
@@ -333,15 +377,29 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </span>
               </>
             )}
+            {hud.level === 4 && windDir !== 0 && (
+              <>
+                <span className="text-white/30" aria-hidden="true">
+                  &middot;
+                </span>
+                <span className="text-[10px] font-extrabold uppercase text-[#9ff6ff]">
+                  {windDir > 0 ? 'W→' : '←W'}
+                </span>
+              </>
+            )}
           </div>
           <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
             <div
               className={`h-full transition-all duration-150 ${
-                hud.level === 3
-                  ? 'bg-[#6ae892]'
-                  : hud.level === 2
-                    ? 'bg-[#56f0c8]'
-                    : 'bg-[#f2c14e]'
+                hud.level === 5
+                  ? 'bg-[#f4c451]'
+                  : hud.level === 4
+                    ? 'bg-[#6ed8ff]'
+                    : hud.level === 3
+                      ? 'bg-[#6ae892]'
+                      : hud.level === 2
+                        ? 'bg-[#56f0c8]'
+                        : 'bg-[#f2c14e]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -424,30 +482,46 @@ export const GameHud: React.FC<GameHudProps> = ({
             className="w-full max-w-sm rounded-2xl border border-[#e8b84b]/75 bg-[#0d1f38]/96 p-5 text-center text-[#f8f5ec] shadow-2xl"
           >
             <div className="text-[11px] font-bold uppercase tracking-widest text-[#ffe285]">
-              {hud.level === 3
+              {hud.level === 5
                 ? hud.outcome === 'completed'
-                  ? 'Pine Forest Cleared · Verified'
-                  : 'Forest Trail Ended · Verified'
-                : hud.level === 2
+                  ? 'Twisty Road Cleared · Verified'
+                  : 'Twisty Road Ended · Verified'
+                : hud.level === 4
                   ? hud.outcome === 'completed'
-                    ? 'Aurora Arch Reached · Verified'
+                    ? 'Aurora Gate Reached · Verified'
                     : 'Aurora Flight Ended · Verified'
-                  : hud.outcome === 'completed'
-                    ? 'Toy Depot Reached · Verified'
-                    : 'Sleigh Run Ended · Verified'}
+                  : hud.level === 3
+                    ? hud.outcome === 'completed'
+                      ? 'Pine Forest Cleared · Verified'
+                      : 'Forest Trail Ended · Verified'
+                    : hud.level === 2
+                      ? hud.outcome === 'completed'
+                        ? 'Aurora Arch Reached · Verified'
+                        : 'Aurora Flight Ended · Verified'
+                      : hud.outcome === 'completed'
+                        ? 'Toy Depot Reached · Verified'
+                        : 'Sleigh Run Ended · Verified'}
             </div>
             <h2 className="font-display mt-1 text-2xl font-bold text-[#fff8e8] sm:text-3xl">
-              {hud.level === 3
+              {hud.level === 5
                 ? hud.outcome === 'completed'
-                  ? 'Pine Forest Complete!'
-                  : 'Off the Forest Trail!'
-                : hud.level === 2
+                  ? 'North Pole Road Mastered!'
+                  : 'Spun Out on the Bend!'
+                : hud.level === 4
                   ? hud.outcome === 'completed'
-                    ? 'Aurora Sky Complete!'
-                    : 'Lost in the Storm!'
-                  : hud.outcome === 'completed'
-                    ? 'North Pole Delivery!'
-                    : 'Snowed Out!'}
+                    ? 'Aurora Flight Complete!'
+                    : 'Swept by the Storm!'
+                  : hud.level === 3
+                    ? hud.outcome === 'completed'
+                      ? 'Pine Forest Complete!'
+                      : 'Off the Forest Trail!'
+                    : hud.level === 2
+                      ? hud.outcome === 'completed'
+                        ? 'Aurora Sky Complete!'
+                        : 'Lost in the Storm!'
+                      : hud.outcome === 'completed'
+                        ? 'North Pole Delivery!'
+                        : 'Snowed Out!'}
             </h2>
 
             <div className="mt-3.5 grid grid-cols-3 gap-2 tabular-nums">
@@ -560,6 +634,34 @@ export const GameHud: React.FC<GameHudProps> = ({
                 </button>
               )}
 
+              {hud.level === 3 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(4);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#8eeeff] bg-[#165e82] py-2.5 text-base font-bold text-[#f0fbff] shadow-[0_3px_0_#0b344a] hover:bg-[#1e78a6]"
+                >
+                  Play Level 4: Aurora Flight
+                </button>
+              )}
+
+              {hud.level === 4 && hud.outcome === 'completed' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setNameSaved(false);
+                    onStartLevel(5);
+                  }}
+                  className="font-display w-full cursor-pointer rounded-xl border border-[#ffe285] bg-[#a86a12] py-2.5 text-base font-bold text-[#fff9e8] shadow-[0_3px_0_#593605] hover:bg-[#c27b17]"
+                >
+                  Play Level 5: Twisty North Pole Road
+                </button>
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -573,17 +675,31 @@ export const GameHud: React.FC<GameHudProps> = ({
                 >
                   Ride Again
                 </button>
-                {(hud.level === 2 || hud.level === 3) && (
+                {(hud.level === 2 || hud.level === 3 || hud.level === 4 || hud.level === 5) && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.currentTarget.blur();
                       setNameSaved(false);
-                      onStartLevel(hud.level === 3 ? 2 : 1);
+                      onStartLevel(
+                        hud.level === 5
+                          ? 4
+                          : hud.level === 4
+                            ? 3
+                            : hud.level === 3
+                              ? 2
+                              : 1,
+                      );
                     }}
                     className="cursor-pointer rounded-xl border border-white/15 bg-[#193860] px-3.5 py-2.5 text-sm font-bold text-[#d8ebfd] hover:bg-[#234c82]"
                   >
-                    {hud.level === 3 ? 'Level 2' : 'Level 1'}
+                    {hud.level === 5
+                      ? 'Level 4'
+                      : hud.level === 4
+                        ? 'Level 3'
+                        : hud.level === 3
+                          ? 'Level 2'
+                          : 'Level 1'}
                   </button>
                 )}
                 <button
@@ -605,7 +721,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* Bottom Area: Slim First-Run / Takeoff Flight Hint & Light Frosted Mobile Corner Controls */}
       <div className="flex flex-col gap-1.5">
-        {hud.screen === 'playing' && hud.level === 2 && hud.showFlightHint ? (
+        {hud.screen === 'playing' && (hud.level === 2 || hud.level === 4) && hud.showFlightHint ? (
           <div
             data-testid="flight-control-hint"
             className="pointer-events-auto mx-auto flex items-center gap-2.5 rounded-xl border border-[#7af5d8]/45 bg-[#092038]/76 px-3 py-1 text-[11px] font-medium text-[#e9fff9] backdrop-blur-md sm:text-xs"

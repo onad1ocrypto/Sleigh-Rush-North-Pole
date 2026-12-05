@@ -1,4 +1,4 @@
-export type LevelId = 1 | 2 | 3;
+export type LevelId = 1 | 2 | 3 | 4 | 5;
 
 export type LaneIndex = -1 | 0 | 1;
 
@@ -7,6 +7,10 @@ export type AltitudeBand = 0 | 1 | 2;
 export type Level2Phase = 'ascent' | 'takeoff' | 'flight' | 'finish';
 
 export type Level3Phase = 'landing' | 'forest' | 'finish';
+
+export type Level4Phase = 'ascent' | 'takeoff' | 'flight' | 'finish';
+
+export type Level5Phase = 'landing' | 'road' | 'finish';
 
 export type PlayerAction = 'left' | 'right' | 'jump' | 'duck';
 
@@ -25,7 +29,7 @@ export interface CourseItem {
   id: number;
   kind: CourseItemKind;
   lane: LaneIndex;
-  altitude?: AltitudeBand; // Used during Level 2 flight (0 = low, 1 = mid, 2 = high)
+  altitude?: AltitudeBand; // Used during Level 2 & Level 4 flight (0 = low, 1 = mid, 2 = high)
   z: number; // Forward distance in meters along the course
   colorIndex: number; // Visual variation index (0..3)
 }
@@ -40,6 +44,7 @@ export interface RunEventNotice {
     | 'hit'
     | 'slip'
     | 'takeoff'
+    | 'gust'
     | 'completed'
     | 'failed'
     | 'rejected';
@@ -47,6 +52,7 @@ export interface RunEventNotice {
   hazardKind?: HazardKind;
   lane?: LaneIndex;
   altitude?: AltitudeBand;
+  gustDirection?: -1 | 1;
   z?: number;
   pointsDelta?: number;
   combo?: number;
@@ -57,7 +63,7 @@ export interface RunEventNotice {
 export interface AuthoritativeRunState {
   runId: string;
   level: LevelId;
-  phase: 'ground' | Level2Phase | Level3Phase;
+  phase: 'ground' | Level2Phase | Level3Phase | Level4Phase | Level5Phase;
   seed: number;
   status: RunStatus;
   elapsedMs: number;
@@ -70,6 +76,8 @@ export interface AuthoritativeRunState {
   duckRemainingMs: number;
   slipRemainingMs: number;
   invulnerableMs: number;
+  activeGustDirection?: -1 | 0 | 1;
+  gustWarningDirection?: -1 | 0 | 1;
   lives: number;
   maxLives: number;
   score: number;

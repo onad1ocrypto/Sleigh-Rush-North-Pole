@@ -58,7 +58,16 @@ export function createGameServer(): GameServerBundle {
 
   // HTTP fallback routes (mirroring the WebSocket protocol, still strictly server-authoritative)
   app.post('/api/run/start', (req, res) => {
-    const level = req.body?.level === 3 ? 3 : req.body?.level === 2 ? 2 : 1;
+    const level =
+      req.body?.level === 5
+        ? 5
+        : req.body?.level === 4
+          ? 4
+          : req.body?.level === 3
+            ? 3
+            : req.body?.level === 2
+              ? 2
+              : 1;
     const started = engine.startRun(undefined, level);
     res.status(201).json(started);
   });
@@ -195,7 +204,16 @@ export function createGameServer(): GameServerBundle {
 
         const type = msg.type;
         if (type === 'start_run') {
-          const level = msg.level === 3 ? 3 : msg.level === 2 ? 2 : 1;
+          const level =
+            msg.level === 5
+              ? 5
+              : msg.level === 4
+                ? 4
+                : msg.level === 3
+                  ? 3
+                  : msg.level === 2
+                    ? 2
+                    : 1;
           const started = engine.startRun(undefined, level);
           ctx.activeRunId = started.runId;
           ctx.sessionToken = started.sessionToken;

@@ -8,6 +8,8 @@ import {
   type LaneIndex,
   type Level2Phase,
   type Level3Phase,
+  type Level4Phase,
+  type Level5Phase,
   type LevelId,
   type PlayerAction,
   type RunEventNotice,
@@ -36,10 +38,37 @@ import {
   level3RoadFrameAt,
   level3SpeedAtSeconds,
 } from '../shared/level3Core';
+import {
+  LEVEL4_CONFIG,
+  LEVEL4_FINISH_DISTANCE,
+  LEVEL4_RAMP_LIP_DISTANCE,
+  type Level4CrosswindZone,
+  applyCrosswindLanePush,
+  generateLevel4Crosswinds,
+  level4AltitudeToOffsetY,
+  level4DistanceAtSeconds,
+  level4LaneToWorldX,
+  level4PathElevationAt,
+  level4PhaseAtDistance,
+  level4SpeedAtSeconds,
+  sampleLevel4CrosswindAt,
+} from '../shared/level4Core';
+import {
+  LEVEL5_CONFIG,
+  LEVEL5_FINISH_DISTANCE,
+  LEVEL5_LANDING_END_DISTANCE,
+  level5DistanceAtSeconds,
+  level5LandingElevationAt,
+  level5PhaseAtDistance,
+  level5RoadFrameAt,
+  level5SpeedAtSeconds,
+} from '../shared/level5Core';
 import { SoundEffects } from './audio';
 import { type CourseEntitiesController, createCourseEntities } from './entities';
 import { type Level2SceneController, createLevel2Scene } from './level2Scene';
 import { type Level3SceneController, createLevel3Scene } from './level3Scene';
+import { type Level4SceneController, createLevel4Scene } from './level4Scene';
+import { type Level5SceneController, createLevel5Scene } from './level5Scene';
 import { type ArticulatedPlayerRig, type ModelInspection, loadPlayerRig } from './models';
 import { type SceneryController, createNorthPoleScenery } from './scenery';
 import { type ProceduralTexturePack, createProceduralTexturePack } from './textures';
@@ -51,10 +80,14 @@ export interface HudSnapshot {
   screen: GameScreenState;
   outcome: 'none' | 'completed' | 'failed';
   level: LevelId;
-  phase: 'ground' | Level2Phase | Level3Phase;
+  phase: 'ground' | Level2Phase | Level3Phase | Level4Phase | Level5Phase;
   altitude: AltitudeBand;
   level2Unlocked: boolean;
   level3Unlocked: boolean;
+  level4Unlocked: boolean;
+  level5Unlocked: boolean;
+  activeGustDirection: -1 | 0 | 1;
+  gustWarningDirection: -1 | 0 | 1;
   showFlightHint: boolean;
   score: number;
   bestScore: number;
@@ -86,6 +119,8 @@ export interface EngineListeners {
 const BEST_SCORE_STORAGE_KEY = 'sleigh_rush_best_score_v1';
 const LEVEL2_UNLOCK_STORAGE_KEY = 'sleigh_rush_level2_unlocked_v1';
 const LEVEL3_UNLOCK_STORAGE_KEY = 'sleigh_rush_level3_unlocked_v1';
+const LEVEL4_UNLOCK_STORAGE_KEY = 'sleigh_rush_level4_unlocked_v1';
+const LEVEL5_UNLOCK_STORAGE_KEY = 'sleigh_rush_level5_unlocked_v1';
 const BURST_POOL_SIZE = 96;
 const SNOW_FLAKES_COUNT = 110;
 
@@ -143,6 +178,8 @@ export class SleighRushEngine {
   private readonly entities: CourseEntitiesController;
   private readonly level2Scene: Level2SceneController;
   private readonly level3Scene: Level3SceneController;
+  private readonly level4Scene: Level4SceneController;
+  private readonly level5Scene: Level5SceneController;
 
   private playerRig: ArticulatedPlayerRig | null = null;
   private burstMesh: THREE.InstancedMesh;
@@ -164,6 +201,8 @@ export class SleighRushEngine {
   private activeLevel: LevelId = 1;
   private level2Unlocked = false;
   private level3Unlocked = false;
+  private level4Unlocked = false;
+  private level5Unlocked = false;
   private bestScore = 0;
   private modelsReady = false;
   private modelError: string | null = null;
@@ -188,12 +227,18 @@ export class SleighRushEngine {
   private gallopPhase = 0;
   private titleCruiseDistance = 0;
 
-  // Level 2 & Level 3 transition state
+  // Level 2, 3 & 4 transition & crosswind state
   private takeoffTriggered = false;
   private landingCompleted = false;
   private showFlightHint = false;
   private flightHintTimer = 0;
   private arrivalGlideOffset = 0;
+  private level4Crosswinds: Level4CrosswindZone[] = [];
+  private readonly localGustTriggeredIds = new Set<number>();
+  private readonly localGustWarnedIds = new Set<number>();
+  private activeGustDirection: -1 | 0 | 1 = 0;
+  private gustWarningDirection: -1 | 0 | 1 = 0;
+  private gustBankPulse = 0;
 
   // Game feel & juice
   private hitstopTimer = 0;
@@ -208,7 +253,7 @@ export class SleighRushEngine {
   private bannerTimer = 0;
 
   // Input reconciliation, buffering, and smooth clock-slew tracking
-  private pendingInputs: Array<{ seq: number; action: PlayerAction }> = [];
+  private pendingInputs: Array<{ seq: number; action: PlayerAction; distance: number }> = [];
   private lastAuthSyncPerfMs = 0;
   private clockDriftMs = 0;
   private jumpBufferMs = 0;
@@ -228,6 +273,12 @@ export class SleighRushEngine {
       }
       if (window.localStorage.getItem(LEVEL3_UNLOCK_STORAGE_KEY) === '1') {
         this.level3Unlocked = true;
+      }
+      if (window.localStorage.getItem(LEVEL4_UNLOCK_STORAGE_KEY) === '1') {
+        this.level4Unlocked = true;
+      }
+      if (window.localStorage.getItem(LEVEL5_UNLOCK_STORAGE_KEY) === '1') {
+        this.level5Unlocked = true;
       }
     } catch {
       // Ignore storage access restrictions
@@ -296,10 +347,20 @@ export class SleighRushEngine {
     this.level2Scene.root.visible = false;
     this.scene.add(this.level2Scene.root);
 
-    // Self-contained Level 3: Pine Forest Run scene (hidden during Title & Level 1/2)
+    // Self-contained Level 3: Pine Forest Run scene (hidden during Title & Level 1/2/4)
     this.level3Scene = createLevel3Scene(this.textures, entityTextureInputs, this.isSoftwareGl);
     this.level3Scene.root.visible = false;
     this.scene.add(this.level3Scene.root);
+
+    // Self-contained Level 4: Aurora Flight scene (hidden during Title & Level 1/2/3/5)
+    this.level4Scene = createLevel4Scene(this.textures, this.isSoftwareGl);
+    this.level4Scene.root.visible = false;
+    this.scene.add(this.level4Scene.root);
+
+    // Self-contained Level 5: Twisty North Pole Road scene (hidden during Title & Level 1-4)
+    this.level5Scene = createLevel5Scene(this.textures, entityTextureInputs, this.isSoftwareGl);
+    this.level5Scene.root.visible = false;
+    this.scene.add(this.level5Scene.root);
 
     // Zero-GC pooled burst particles (InstancedMesh)
     const burstGeo = new THREE.OctahedronGeometry(0.10, 0);
@@ -397,11 +458,20 @@ export class SleighRushEngine {
       }
       this.pushHud(true);
 
-      // Honor ?autostart=1 (and optional ?level=2 or ?level=3) once real GLBs are ready
+      // Honor ?autostart=1 (and optional ?level=2..5) once real GLBs are ready
       const params = new URLSearchParams(window.location.search);
       if (params.get('autostart') === '1' && this.screen === 'title') {
         const levelParam = params.get('level');
-        const requestedLevel: LevelId = levelParam === '3' ? 3 : levelParam === '2' ? 2 : 1;
+        const requestedLevel: LevelId =
+          levelParam === '5'
+            ? 5
+            : levelParam === '4'
+              ? 4
+              : levelParam === '3'
+                ? 3
+                : levelParam === '2'
+                  ? 2
+                  : 1;
         void this.startNewRun(requestedLevel);
       }
     } catch (err) {
@@ -429,16 +499,27 @@ export class SleighRushEngine {
   private applyLevelSceneVisibility(mode: 'title' | LevelId): void {
     const isLevel2 = mode === 2;
     const isLevel3 = mode === 3;
-    this.scenery.root.visible = !isLevel2 && !isLevel3;
-    this.entities.root.visible = !isLevel2 && !isLevel3;
+    const isLevel4 = mode === 4;
+    const isLevel5 = mode === 5;
+    this.scenery.root.visible = !isLevel2 && !isLevel3 && !isLevel4 && !isLevel5;
+    this.entities.root.visible = !isLevel2 && !isLevel3 && !isLevel4 && !isLevel5;
     this.level2Scene.root.visible = isLevel2;
     this.level3Scene.root.visible = isLevel3;
+    this.level4Scene.root.visible = isLevel4;
+    this.level5Scene.root.visible = isLevel5;
 
-    if (isLevel2) {
+    if (isLevel4 || isLevel2) {
       (this.scene.background as THREE.Color).set('#0e2140');
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.set('#142c52');
         this.scene.fog.density = 0.0023;
+      }
+    } else if (isLevel5) {
+      // Subtle festive twilight-blue lighting variation while preserving crisp S-bend sightline
+      (this.scene.background as THREE.Color).set('#183157');
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.set('#1c3863');
+        this.scene.fog.density = 0.0044;
       }
     } else if (isLevel3) {
       (this.scene.background as THREE.Color).set('#1d3861');
@@ -478,17 +559,44 @@ export class SleighRushEngine {
     }
   }
 
-  private isLevel2Airborne(): boolean {
-    return this.activeLevel === 2 && this.predictedDistance >= LEVEL2_RAMP_LIP_DISTANCE - 8;
+  private unlockLevel4(): void {
+    if (this.level4Unlocked) return;
+    this.level4Unlocked = true;
+    try {
+      window.localStorage.setItem(LEVEL4_UNLOCK_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+
+  private unlockLevel5(): void {
+    if (this.level5Unlocked) return;
+    this.level5Unlocked = true;
+    try {
+      window.localStorage.setItem(LEVEL5_UNLOCK_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+
+  private isFlightAirborne(): boolean {
+    return (
+      (this.activeLevel === 2 && this.predictedDistance >= LEVEL2_RAMP_LIP_DISTANCE - 8) ||
+      (this.activeLevel === 4 && this.predictedDistance >= LEVEL4_RAMP_LIP_DISTANCE - 8)
+    );
   }
 
   private currentRunDurationMs(): number {
+    if (this.activeLevel === 5) return LEVEL5_CONFIG.RUN_DURATION_MS;
+    if (this.activeLevel === 4) return LEVEL4_CONFIG.RUN_DURATION_MS;
     if (this.activeLevel === 3) return LEVEL3_CONFIG.RUN_DURATION_MS;
     if (this.activeLevel === 2) return LEVEL2_CONFIG.RUN_DURATION_MS;
     return GAME_CONFIG.RUN_DURATION_MS;
   }
 
   private computeDistanceForActiveLevel(elapsedSec: number): number {
+    if (this.activeLevel === 5) return level5DistanceAtSeconds(elapsedSec);
+    if (this.activeLevel === 4) return level4DistanceAtSeconds(elapsedSec);
     if (this.activeLevel === 3) return level3DistanceAtSeconds(elapsedSec);
     if (this.activeLevel === 2) return level2DistanceAtSeconds(elapsedSec);
     return distanceAtSeconds(elapsedSec);
@@ -497,7 +605,17 @@ export class SleighRushEngine {
   async startNewRun(level?: LevelId): Promise<void> {
     if (!this.modelsReady || this.startingRun) return;
     const targetLevel: LevelId =
-      level === 3 ? 3 : level === 2 ? 2 : level === 1 ? 1 : this.activeLevel;
+      level === 5
+        ? 5
+        : level === 4
+          ? 4
+          : level === 3
+            ? 3
+            : level === 2
+              ? 2
+              : level === 1
+                ? 1
+                : this.activeLevel;
     this.activeLevel = targetLevel;
     document.body.dataset.level = String(targetLevel);
     this.startingRun = true;
@@ -526,7 +644,11 @@ export class SleighRushEngine {
     document.body.dataset.lane = '0';
     document.body.dataset.altitude = '1';
     document.body.dataset.phase =
-      this.activeLevel === 3 ? 'landing' : this.activeLevel === 2 ? 'ascent' : 'ground';
+      this.activeLevel === 4 || this.activeLevel === 2
+        ? 'ascent'
+        : this.activeLevel === 3 || this.activeLevel === 5
+          ? 'landing'
+          : 'ground';
     this.pendingInputs = [];
     this.lastAuthSyncPerfMs = performance.now();
     this.clockDriftMs = 0;
@@ -545,6 +667,12 @@ export class SleighRushEngine {
     this.showFlightHint = false;
     this.flightHintTimer = 0;
     this.arrivalGlideOffset = 0;
+    this.level4Crosswinds = [];
+    this.localGustTriggeredIds.clear();
+    this.localGustWarnedIds.clear();
+    this.activeGustDirection = 0;
+    this.gustWarningDirection = 0;
+    this.gustBankPulse = 0;
     this.hitstopTimer = 0;
     this.hitFlash = 0;
     this.shakeTrauma = 0;
@@ -558,7 +686,16 @@ export class SleighRushEngine {
   }
 
   private handleServerRunStarted(payload: RunStartedPayload): void {
-    this.activeLevel = payload.state.level === 3 ? 3 : payload.state.level === 2 ? 2 : 1;
+    this.activeLevel =
+      payload.state.level === 5
+        ? 5
+        : payload.state.level === 4
+          ? 4
+          : payload.state.level === 3
+            ? 3
+            : payload.state.level === 2
+              ? 2
+              : 1;
     document.body.dataset.level = String(this.activeLevel);
     this.applyLevelSceneVisibility(this.activeLevel);
     this.authState = payload.state;
@@ -566,7 +703,14 @@ export class SleighRushEngine {
     this.predictedElapsedMs = payload.state.elapsedMs;
     this.predictedDistance = payload.state.distance;
     this.seenResolvedIds.clear();
-    if (this.activeLevel === 3) {
+    this.localGustTriggeredIds.clear();
+    this.localGustWarnedIds.clear();
+    if (this.activeLevel === 5) {
+      this.level5Scene.syncCourse(payload.course);
+    } else if (this.activeLevel === 4) {
+      this.level4Crosswinds = generateLevel4Crosswinds(payload.seed);
+      this.level4Scene.syncCourse(payload.course);
+    } else if (this.activeLevel === 3) {
       this.level3Scene.syncCourse(payload.course);
     } else if (this.activeLevel === 2) {
       this.level2Scene.syncCourse(payload.course);
@@ -578,6 +722,7 @@ export class SleighRushEngine {
       payload.state.lane,
       payload.state.altitude ?? 1,
       payload.state.lastSeq,
+      payload.state.distance,
     );
     this.setScreen('playing');
     this.pushHud(true);
@@ -594,7 +739,23 @@ export class SleighRushEngine {
     this.sound.playTakeoff();
     this.cheerTimer = 0.85;
     this.spawnBurst(this.visualX, this.visualY + 0.6, -0.8, 28, '#55f2c4', '#ffe285');
-    this.showBanner('TAKEOFF · AURORA SKY!', 'gold', 1.8);
+    this.showBanner(
+      this.activeLevel === 4 ? 'TAKEOFF · AURORA FLIGHT!' : 'TAKEOFF · AURORA SKY!',
+      'gold',
+      1.8,
+    );
+  }
+
+  private triggerGustFeedback(direction: -1 | 1): void {
+    this.sound.playCrosswindGust();
+    this.gustBankPulse = direction * 8.2;
+    this.shakeTrauma = Math.max(this.shakeTrauma, 0.2);
+    this.spawnBurst(this.visualX - direction * 1.4, this.visualY + 0.5, -1.0, 14, '#c4f4ff', '#6de0ff');
+    this.showBanner(
+      direction > 0 ? 'CROSSWIND GUST →' : '← CROSSWIND GUST',
+      'info',
+      1.15,
+    );
   }
 
   private handleServerStateUpdate(
@@ -605,7 +766,11 @@ export class SleighRushEngine {
 
     for (const ev of events) {
       if (ev.itemId !== undefined) {
-        if (this.activeLevel === 3) {
+        if (this.activeLevel === 5) {
+          this.level5Scene.markResolved(ev.itemId);
+        } else if (this.activeLevel === 4) {
+          this.level4Scene.markResolved(ev.itemId);
+        } else if (this.activeLevel === 3) {
           this.level3Scene.markResolved(ev.itemId);
         } else if (this.activeLevel === 2) {
           this.level2Scene.markResolved(ev.itemId);
@@ -615,6 +780,14 @@ export class SleighRushEngine {
       }
       if (ev.kind === 'takeoff') {
         this.triggerTakeoffFeedback();
+      } else if (ev.kind === 'gust' && ev.gustDirection) {
+        const matchedZone = this.level4Crosswinds.find(
+          (cw) => ev.z !== undefined && Math.abs(cw.pushAtZ - ev.z) < 6,
+        );
+        if (!matchedZone || !this.localGustTriggeredIds.has(matchedZone.id)) {
+          if (matchedZone) this.localGustTriggeredIds.add(matchedZone.id);
+          this.triggerGustFeedback(ev.gustDirection);
+        }
       } else if (ev.kind === 'pickup') {
         this.sound.playGiftPickup(ev.combo ?? 1);
         this.cheerTimer = 0.28;
@@ -651,6 +824,10 @@ export class SleighRushEngine {
           this.unlockLevel2();
         } else if (state.level === 2) {
           this.unlockLevel3();
+        } else if (state.level === 3) {
+          this.unlockLevel4();
+        } else if (state.level === 4) {
+          this.unlockLevel5();
         }
         this.updateBestScore(state.score);
         this.setScreen('gameover');
@@ -667,6 +844,10 @@ export class SleighRushEngine {
         this.unlockLevel2();
       } else if (state.level === 2) {
         this.unlockLevel3();
+      } else if (state.level === 3) {
+        this.unlockLevel4();
+      } else if (state.level === 4) {
+        this.unlockLevel5();
       }
       this.updateBestScore(state.score);
       this.setScreen('gameover');
@@ -683,13 +864,28 @@ export class SleighRushEngine {
     authLane: LaneIndex,
     authAltitude: AltitudeBand,
     authLastSeq: number,
+    authDistance: number,
   ): void {
     this.pendingInputs = this.pendingInputs.filter((item) => item.seq > authLastSeq);
     let lane: LaneIndex = authLane;
     let altitude: AltitudeBand = authAltitude;
-    const airborne = this.isLevel2Airborne();
+    const airborne = this.isFlightAirborne();
+
+    // Collect any Level 4 deterministic crosswind pushes that client has already crossed
+    // ahead of the latest authoritative server tick so local gust + immediate counter-steer NEVER snaps back!
+    const pendingGusts =
+      this.activeLevel === 4
+        ? this.level4Crosswinds.filter(
+            (cw) => authDistance < cw.pushAtZ && this.predictedDistance >= cw.pushAtZ,
+          )
+        : [];
+    let gustIdx = 0;
 
     for (const pending of this.pendingInputs) {
+      while (gustIdx < pendingGusts.length && pendingGusts[gustIdx].pushAtZ <= pending.distance) {
+        lane = applyCrosswindLanePush(lane, pendingGusts[gustIdx].direction);
+        gustIdx += 1;
+      }
       if (pending.action === 'left' && lane > -1) {
         lane = (lane - 1) as LaneIndex;
       } else if (pending.action === 'right' && lane < 1) {
@@ -700,6 +896,11 @@ export class SleighRushEngine {
         altitude = (altitude - 1) as AltitudeBand;
       }
     }
+    while (gustIdx < pendingGusts.length) {
+      lane = applyCrosswindLanePush(lane, pendingGusts[gustIdx].direction);
+      gustIdx += 1;
+    }
+
     this.predictedLane = lane;
     this.predictedAltitude = altitude;
     document.body.dataset.lane = String(lane);
@@ -716,15 +917,19 @@ export class SleighRushEngine {
   private reconcileState(state: AuthoritativeRunState): void {
     this.authState = state;
     this.lastAuthSyncPerfMs = performance.now();
-    // Replay only unacknowledged inputs on top of authoritative server lane & altitude — zero snapback!
-    this.recomputePredictedMovement(state.lane, state.altitude ?? 1, state.lastSeq);
+    // Replay only unacknowledged inputs & crossed Level 4 gusts on top of authoritative server state — zero snapback!
+    this.recomputePredictedMovement(state.lane, state.altitude ?? 1, state.lastSeq, state.distance);
     if (state.slipRemainingMs > this.slipRemainingMs) {
       this.slipRemainingMs = state.slipRemainingMs;
     }
     for (const id of state.resolvedItemIds) {
       if (!this.seenResolvedIds.has(id)) {
         this.seenResolvedIds.add(id);
-        if (this.activeLevel === 3) {
+        if (this.activeLevel === 5) {
+          this.level5Scene.markResolved(id);
+        } else if (this.activeLevel === 4) {
+          this.level4Scene.markResolved(id);
+        } else if (this.activeLevel === 3) {
           this.level3Scene.markResolved(id);
         } else if (this.activeLevel === 2) {
           this.level2Scene.markResolved(id);
@@ -758,7 +963,7 @@ export class SleighRushEngine {
   triggerAction(action: PlayerAction): void {
     if (this.screen !== 'playing') return;
 
-    const airborneL2 = this.isLevel2Airborne();
+    const airborneL2 = this.isFlightAirborne();
 
     // Immediate responsive local feedback + client-side prediction (never drops chords!)
     if (action === 'left') {
@@ -826,7 +1031,7 @@ export class SleighRushEngine {
     }
 
     const seq = this.serverClient.sendInput(action, this.estimateServerElapsedMs());
-    this.pendingInputs.push({ seq, action });
+    this.pendingInputs.push({ seq, action, distance: this.predictedDistance });
   }
 
   dismissFlightHint(): void {
@@ -1032,6 +1237,14 @@ export class SleighRushEngine {
   }
 
   private updateActiveGameplay(simDt: number, realDt: number): void {
+    if (this.activeLevel === 5) {
+      this.updateLevel5Gameplay(simDt, realDt);
+      return;
+    }
+    if (this.activeLevel === 4) {
+      this.updateLevel4Gameplay(simDt, realDt);
+      return;
+    }
     if (this.activeLevel === 3) {
       this.updateLevel3Gameplay(simDt, realDt);
       return;
@@ -1070,7 +1283,7 @@ export class SleighRushEngine {
       if (this.jumpRemainingMs <= 60) {
         this.executeJumpLocally();
         const seq = this.serverClient.sendInput('jump', this.estimateServerElapsedMs());
-        this.pendingInputs.push({ seq, action: 'jump' });
+        this.pendingInputs.push({ seq, action: 'jump', distance: this.predictedDistance });
       }
     }
 
@@ -1364,7 +1577,7 @@ export class SleighRushEngine {
       if (this.jumpRemainingMs <= 60) {
         this.executeJumpLocally();
         const seq = this.serverClient.sendInput('jump', this.estimateServerElapsedMs());
-        this.pendingInputs.push({ seq, action: 'jump' });
+        this.pendingInputs.push({ seq, action: 'jump', distance: this.predictedDistance });
       }
     }
 
@@ -1481,7 +1694,435 @@ export class SleighRushEngine {
     this.camera.lookAt(_lookTarget);
   }
 
+  private updateLevel4Gameplay(simDt: number, realDt: number): void {
+    const slew = THREE.MathUtils.clamp(this.clockDriftMs / 1400, -0.06, 0.06);
+    const stepMs = simDt * 1000 * (1 + slew);
+    this.clockDriftMs *= Math.exp(-3.5 * simDt);
+
+    this.predictedElapsedMs = Math.min(
+      LEVEL4_CONFIG.RUN_DURATION_MS,
+      this.predictedElapsedMs + stepMs,
+    );
+    const prevDist = this.predictedDistance;
+    this.predictedDistance = level4DistanceAtSeconds(this.predictedElapsedMs / 1000);
+    const stepDist = Math.max(0, this.predictedDistance - prevDist);
+
+    const elev = level4PathElevationAt(this.predictedDistance);
+    const phase = level4PhaseAtDistance(this.predictedDistance);
+    document.body.dataset.phase = phase;
+
+    if (!this.takeoffTriggered && this.predictedDistance >= LEVEL4_RAMP_LIP_DISTANCE) {
+      this.triggerTakeoffFeedback();
+    }
+
+    if (this.flightHintTimer > 0) {
+      this.flightHintTimer -= realDt;
+      if (this.flightHintTimer <= 0 && this.showFlightHint) {
+        this.showFlightHint = false;
+        this.pushHud(true);
+      }
+    }
+
+    // Evaluate deterministic crosswind telegraph & active gust state
+    const wind = sampleLevel4CrosswindAt(this.level4Crosswinds, this.predictedDistance);
+    this.activeGustDirection = wind.activeStrength > 0.05 ? wind.direction : 0;
+    this.gustWarningDirection =
+      wind.telegraphStrength > 0.05 && wind.activeStrength <= 0.05 ? wind.direction : 0;
+
+    if (wind.zone && wind.telegraphStrength > 0.06 && !this.localGustWarnedIds.has(wind.zone.id)) {
+      this.localGustWarnedIds.add(wind.zone.id);
+      this.showBanner(
+        wind.zone.direction > 0 ? 'WIND APPROACHING →' : '← WIND APPROACHING',
+        'info',
+        1.25,
+      );
+    }
+
+    // Predict deterministic crosswind 1-lane push locally in exact sync with server (zero snapback)
+    for (const cw of this.level4Crosswinds) {
+      if (
+        !this.localGustTriggeredIds.has(cw.id) &&
+        prevDist < cw.pushAtZ &&
+        this.predictedDistance >= cw.pushAtZ
+      ) {
+        this.localGustTriggeredIds.add(cw.id);
+        this.predictedLane = applyCrosswindLanePush(this.predictedLane, cw.direction);
+        document.body.dataset.lane = String(this.predictedLane);
+        this.triggerGustFeedback(cw.direction);
+      }
+    }
+
+    const airborne = this.predictedDistance >= LEVEL4_RAMP_LIP_DISTANCE;
+    this.gallopPhase += stepDist * (airborne ? 0.36 : 0.6);
+
+    // Smooth lateral lane glide + gentle decaying crosswind bank pulse (100% controllable!)
+    this.gustBankPulse = THREE.MathUtils.damp(this.gustBankPulse, 0, 5.2, realDt);
+    const targetX = level4LaneToWorldX(this.predictedLane);
+    const prevX = this.visualX;
+    this.visualX = THREE.MathUtils.damp(this.visualX, targetX, airborne ? 20.5 : 22, realDt);
+    this.visualVx = realDt > 0 ? (this.visualX - prevX) / realDt : 0;
+
+    // Subtle visual wind lean when crosswind blows actively
+    const windLeanX = airborne ? wind.direction * wind.activeStrength * 0.24 : 0;
+
+    let jumpArc = 0;
+    const prevY = this.visualY;
+    if (airborne) {
+      const targetFlightY = level4AltitudeToOffsetY(this.predictedAltitude) - 0.52;
+      this.visualY = THREE.MathUtils.damp(this.visualY, targetFlightY, 17.5, realDt);
+      this.duckFactor = THREE.MathUtils.damp(this.duckFactor, 0, 16, realDt);
+      jumpArc = 0.28 + Math.sin(this.elapsedClockSec * 3.8) * 0.06;
+    } else {
+      if (this.jumpRemainingMs > 0) {
+        this.jumpRemainingMs = Math.max(0, this.jumpRemainingMs - simDt * 1000);
+      }
+      if (this.duckRemainingMs > 0) {
+        this.duckRemainingMs = Math.max(0, this.duckRemainingMs - simDt * 1000);
+      }
+      const jumpProgress =
+        this.jumpRemainingMs > 0
+          ? 1 - this.jumpRemainingMs / GAME_CONFIG.JUMP_DURATION_MS
+          : 0;
+      const targetJumpArc = this.jumpRemainingMs > 0 ? Math.sin(jumpProgress * Math.PI) : 0;
+      const targetY = targetJumpArc * 2.2;
+      this.visualY =
+        this.jumpRemainingMs > 0
+          ? targetY
+          : THREE.MathUtils.damp(this.visualY, 0, 32, realDt);
+      jumpArc = Math.max(0, Math.min(1, this.visualY / 2.2));
+      this.duckFactor = THREE.MathUtils.damp(
+        this.duckFactor,
+        this.duckRemainingMs > 0 ? 1 : 0,
+        20,
+        realDt,
+      );
+    }
+    this.visualVy = realDt > 0 ? (this.visualY - prevY) / realDt : 0;
+
+    const targetPitch = airborne
+      ? THREE.MathUtils.clamp(elev.pitchRad * 0.85 + this.visualVy * 0.024, -0.2, 0.24)
+      : THREE.MathUtils.clamp(elev.pitchRad * 0.92, 0, 0.34);
+    this.visualPitch = THREE.MathUtils.damp(this.visualPitch, targetPitch, 13, realDt);
+
+    this.squashX = THREE.MathUtils.damp(this.squashX, 1, 14, realDt);
+    this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, realDt);
+
+    if (simDt > 0 && Math.random() < (airborne ? 0.44 : 0.35)) {
+      this.spawnBurst(
+        this.visualX + windLeanX + (Math.random() > 0.5 ? 0.65 : -0.65),
+        airborne ? this.visualY + 0.15 : 0.1,
+        1.7,
+        1,
+        airborne ? '#66f2dc' : '#eef7ff',
+        airborne ? '#98c8ff' : '#c4ddf4',
+      );
+    }
+
+    // Exact Level 2 atmospheric fog clarity curve as sleigh ascends above the pines into Aurora flight
+    const flightRatio = THREE.MathUtils.clamp(
+      (this.predictedDistance - (LEVEL4_RAMP_LIP_DISTANCE - 35)) / 95,
+      0,
+      1,
+    );
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = THREE.MathUtils.lerp(0.0028, 0.0018, flightRatio);
+    }
+
+    this.level4Scene.update(
+      this.predictedDistance,
+      elev.y,
+      this.visualY,
+      wind,
+      this.elapsedClockSec,
+      simDt,
+    );
+
+    if (this.playerRig) {
+      this.playerRig.root.position.set(this.visualX + windLeanX, 0, 0);
+      this.playerRig.ensemble.position.y = this.visualY;
+      this.playerRig.ensemble.rotation.x = this.visualPitch;
+      this.playerRig.ensemble.scale.set(
+        0.34 * this.squashX,
+        0.34 * this.squashY * (1 - this.duckFactor * 0.12),
+        0.34,
+      );
+      this.playerRig.updateProceduralAnimation({
+        gallopPhase: this.gallopPhase,
+        time: this.elapsedClockSec,
+        laneVelocity: this.visualVx + this.gustBankPulse + wind.direction * wind.activeStrength * 2.2,
+        jumpRatio: jumpArc,
+        duckFactor: this.duckFactor,
+        hitFlash: this.hitFlash,
+        invulnerable: (this.authState?.invulnerableMs ?? 0) > 0,
+        cheerTimer: this.cheerTimer,
+      });
+    }
+
+    const shakeAmt = this.shakeTrauma * this.shakeTrauma;
+    const shakeX = (Math.random() - 0.5) * 0.7 * shakeAmt;
+    const shakeY = (Math.random() - 0.5) * 0.5 * shakeAmt;
+
+    if (airborne) {
+      _camTarget.set(
+        this.visualX * 0.58 + shakeX,
+        1.95 + this.visualY * 0.88 + shakeY,
+        10.8,
+      );
+      _lookTarget.set(this.visualX * 0.46, 0.55 + this.visualY * 0.85, -24.5);
+    } else {
+      _camTarget.set(
+        this.visualX * 0.6 + shakeX,
+        4.6 + this.visualY * 0.25 + shakeY,
+        9.4,
+      );
+      _lookTarget.set(
+        this.visualX * 0.48,
+        1.75 + elev.pitchRad * 6.5 + this.visualY * 0.15,
+        -17.5,
+      );
+    }
+    const camAlpha = 1 - Math.exp(-15 * realDt);
+    this.camera.position.lerp(_camTarget, camAlpha);
+    this.camera.lookAt(_lookTarget);
+  }
+
+  private updateLevel5Gameplay(simDt: number, realDt: number): void {
+    const slew = THREE.MathUtils.clamp(this.clockDriftMs / 1400, -0.06, 0.06);
+    const stepMs = simDt * 1000 * (1 + slew);
+    this.clockDriftMs *= Math.exp(-3.5 * simDt);
+
+    this.predictedElapsedMs = Math.min(
+      LEVEL5_CONFIG.RUN_DURATION_MS,
+      this.predictedElapsedMs + stepMs,
+    );
+    const prevDist = this.predictedDistance;
+    this.predictedDistance = level5DistanceAtSeconds(this.predictedElapsedMs / 1000);
+    const stepDist = Math.max(0, this.predictedDistance - prevDist);
+
+    const landing = level5LandingElevationAt(this.predictedDistance);
+    const isDescending = landing.progress < 1;
+    const phase = level5PhaseAtDistance(this.predictedDistance);
+    document.body.dataset.phase = phase;
+
+    // Smooth snow-spray touchdown when returning from Level 4 sky onto the twisty North Pole road
+    if (!this.landingCompleted && this.predictedDistance >= LEVEL5_LANDING_END_DISTANCE) {
+      this.landingCompleted = true;
+      this.squashX = 1.14;
+      this.squashY = 0.86;
+      this.spawnBurst(this.visualX, 0.14, 0.3, 18, '#ffffff', '#ffe299');
+      this.showBanner('TWISTY NORTH POLE ROAD!', 'gold', 1.55);
+    }
+
+    this.gallopPhase += stepDist * (isDescending ? 0.42 : 0.62);
+
+    // Exact Level 1 jump, duck, and controllable ice-slip rules
+    if (this.jumpRemainingMs > 0) {
+      this.jumpRemainingMs = Math.max(0, this.jumpRemainingMs - simDt * 1000);
+    }
+    if (this.duckRemainingMs > 0) {
+      this.duckRemainingMs = Math.max(0, this.duckRemainingMs - simDt * 1000);
+    }
+    if (this.slipRemainingMs > 0) {
+      this.slipRemainingMs = Math.max(0, this.slipRemainingMs - simDt * 1000);
+    }
+    if (!isDescending && this.jumpBufferMs > 0) {
+      this.jumpBufferMs = Math.max(0, this.jumpBufferMs - simDt * 1000);
+      if (this.jumpRemainingMs <= 60) {
+        this.executeJumpLocally();
+        const seq = this.serverClient.sendInput('jump', this.estimateServerElapsedMs());
+        this.pendingInputs.push({ seq, action: 'jump', distance: this.predictedDistance });
+      }
+    }
+
+    const jumpProgress =
+      this.jumpRemainingMs > 0
+        ? 1 - this.jumpRemainingMs / GAME_CONFIG.JUMP_DURATION_MS
+        : 0;
+    const targetJumpArc =
+      !isDescending && this.jumpRemainingMs > 0 ? Math.sin(jumpProgress * Math.PI) : 0;
+    const targetY = targetJumpArc * 2.55;
+    this.visualY =
+      !isDescending && this.jumpRemainingMs > 0
+        ? targetY
+        : THREE.MathUtils.damp(this.visualY, 0, 34, realDt);
+    const jumpArc = isDescending
+      ? 0.28 * (1 - landing.progress)
+      : Math.max(0, Math.min(1, this.visualY / 2.55));
+
+    const isAirborne = !isDescending && this.jumpRemainingMs > 0;
+    if (this.wasAirborne && !isAirborne && !isDescending) {
+      this.squashX = 1.18;
+      this.squashY = 0.82;
+      this.spawnBurst(this.visualX, 0.1, 0.3, 7, '#ffffff', '#cbe5ff');
+    }
+    this.wasAirborne = isAirborne;
+
+    const targetDuck = !isDescending && this.duckRemainingMs > 0 ? 1 : 0;
+    this.duckFactor = THREE.MathUtils.damp(this.duckFactor, targetDuck, 22, realDt);
+
+    // Exact snappy Level 1 3-lane controls following road curvature with ZERO involuntary drift
+    const slipRatio = this.slipRemainingMs / GAME_CONFIG.SLIP_DURATION_MS;
+    const isSlipping = !isDescending && slipRatio > 0.01 && !isAirborne;
+    const laneDamping = isSlipping ? 10.5 : 24;
+    const targetX = laneToWorldX(this.predictedLane);
+    const prevX = this.visualX;
+    this.visualX = THREE.MathUtils.damp(this.visualX, targetX, laneDamping, realDt);
+    this.visualVx = realDt > 0 ? (this.visualX - prevX) / realDt : 0;
+
+    const slipSwayX = isSlipping ? Math.sin(this.elapsedClockSec * 19) * 0.34 * slipRatio : 0;
+    const slipYawVel = isSlipping ? Math.cos(this.elapsedClockSec * 19) * 5.2 * slipRatio : 0;
+
+    this.visualPitch = THREE.MathUtils.damp(this.visualPitch, landing.pitchRad, 11, realDt);
+    this.squashX = THREE.MathUtils.damp(this.squashX, 1, 14, realDt);
+    this.squashY = THREE.MathUtils.damp(this.squashY, 1, 14, realDt);
+
+    // Smooth, bounded curve look-ahead so camera gently anticipates S-bends without ever jerking!
+    const currFrame = level5RoadFrameAt(this.predictedDistance);
+    const aheadFrame = level5RoadFrameAt(this.predictedDistance + 26);
+    const relDx = aheadFrame.centerX - currFrame.centerX;
+    const relDz = -26;
+    const cosY = Math.cos(-currFrame.yaw);
+    const sinY = Math.sin(-currFrame.yaw);
+    const localAheadX = relDx * cosY + relDz * sinY;
+    const curveLookX = THREE.MathUtils.clamp(localAheadX * 0.25, -1.85, 1.85);
+    const curveBankVel = THREE.MathUtils.clamp(localAheadX * 0.36, -1.7, 1.7);
+
+    if (!isAirborne && simDt > 0 && Math.random() < (isSlipping ? 0.78 : 0.36)) {
+      this.spawnBurst(
+        this.visualX + slipSwayX + (Math.random() > 0.5 ? 0.68 : -0.68),
+        isDescending ? 0.2 : 0.1,
+        1.7,
+        isSlipping ? 2 : 1,
+        isDescending ? '#a8f4ff' : isSlipping ? '#dff6ff' : '#eef7ff',
+        isDescending ? '#ffe285' : isSlipping ? '#7ac0e6' : '#c4ddf4',
+      );
+    }
+
+    this.level5Scene.update(this.predictedDistance, landing.y, this.elapsedClockSec, simDt);
+
+    if (this.playerRig) {
+      this.playerRig.root.position.set(this.visualX + slipSwayX, 0, 0);
+      this.playerRig.ensemble.position.y = this.visualY;
+      this.playerRig.ensemble.rotation.x = this.visualPitch;
+      this.playerRig.ensemble.scale.set(
+        0.34 * this.squashX,
+        0.34 * this.squashY * (1 - this.duckFactor * 0.12),
+        0.34,
+      );
+      this.playerRig.updateProceduralAnimation({
+        gallopPhase: this.gallopPhase,
+        time: this.elapsedClockSec,
+        laneVelocity: this.visualVx + slipYawVel + curveBankVel,
+        jumpRatio: jumpArc,
+        duckFactor: this.duckFactor,
+        hitFlash: this.hitFlash,
+        invulnerable: (this.authState?.invulnerableMs ?? 0) > 0,
+        cheerTimer: this.cheerTimer,
+      });
+    }
+
+    const shakeAmt = this.shakeTrauma * this.shakeTrauma;
+    const shakeX = (Math.random() - 0.5) * 0.75 * shakeAmt;
+    const shakeY = (Math.random() - 0.5) * 0.55 * shakeAmt;
+    const landingCamLift = isDescending ? (1 - landing.progress) * 1.1 : 0;
+
+    _camTarget.set(
+      this.visualX * 0.62 - curveLookX * 0.18 + shakeX,
+      4.9 + landingCamLift + this.visualY * 0.25 - this.duckFactor * 0.35 + shakeY,
+      9.25 + (isDescending ? (1 - landing.progress) * 1.0 : 0),
+    );
+    const camAlpha = 1 - Math.exp(-16 * realDt);
+    this.camera.position.lerp(_camTarget, camAlpha);
+
+    _lookTarget.set(
+      this.visualX * 0.48 + curveLookX,
+      1.55 - (isDescending ? (1 - landing.progress) * 1.65 : 0) + this.visualY * 0.18,
+      -17.5,
+    );
+    this.camera.lookAt(_lookTarget);
+  }
+
   private updateGameOverIdle(dt: number): void {
+    if (this.activeLevel === 5) {
+      if (this.outcome === 'completed' && this.arrivalGlideOffset < 14) {
+        this.arrivalGlideOffset = Math.min(14, this.arrivalGlideOffset + dt * 9.0);
+      }
+      const displayDist = this.predictedDistance + this.arrivalGlideOffset;
+      this.visualY = THREE.MathUtils.damp(this.visualY, 0, 4.0, dt);
+      this.visualPitch = THREE.MathUtils.damp(this.visualPitch, 0, 5.0, dt);
+      this.level5Scene.update(displayDist, 0, this.elapsedClockSec, dt);
+      if (this.playerRig) {
+        this.playerRig.root.position.set(this.visualX, 0, 0);
+        this.playerRig.ensemble.position.y = this.visualY;
+        this.playerRig.ensemble.rotation.x = this.visualPitch;
+        this.gallopPhase += dt * 4.5;
+        this.playerRig.updateProceduralAnimation({
+          gallopPhase: this.gallopPhase,
+          time: this.elapsedClockSec,
+          laneVelocity: 0,
+          jumpRatio: 0,
+          duckFactor: 0,
+          hitFlash: 0,
+          invulnerable: false,
+          cheerTimer: this.outcome === 'completed' ? 0.55 : 0,
+        });
+      }
+      const orbitAngle = this.elapsedClockSec * 0.4;
+      _camTarget.set(
+        this.visualX + Math.sin(orbitAngle) * 6.4,
+        3.6,
+        Math.cos(orbitAngle) * 6.4 + 1.6,
+      );
+      this.camera.position.lerp(_camTarget, 1 - Math.exp(-2.5 * dt));
+      _lookTarget.set(this.visualX, 1.35, -1.6);
+      this.camera.lookAt(_lookTarget);
+      return;
+    }
+
+    if (this.activeLevel === 4) {
+      if (this.outcome === 'completed' && this.arrivalGlideOffset < 18) {
+        this.arrivalGlideOffset = Math.min(18, this.arrivalGlideOffset + dt * 9.5);
+      }
+      const displayDist = this.predictedDistance + this.arrivalGlideOffset;
+      const elev = level4PathElevationAt(Math.min(displayDist, LEVEL4_FINISH_DISTANCE + 18));
+      this.visualY = THREE.MathUtils.damp(this.visualY, 0, 3.2, dt);
+      this.visualPitch = THREE.MathUtils.damp(this.visualPitch, 0, 4.0, dt);
+      this.level4Scene.update(
+        displayDist,
+        elev.y,
+        this.visualY,
+        { direction: 0, telegraphStrength: 0, activeStrength: 0, zone: null },
+        this.elapsedClockSec,
+        dt,
+      );
+      if (this.playerRig) {
+        this.playerRig.root.position.set(this.visualX, 0, 0);
+        this.playerRig.ensemble.position.y = this.visualY;
+        this.playerRig.ensemble.rotation.x = this.visualPitch;
+        this.gallopPhase += dt * 4.5;
+        this.playerRig.updateProceduralAnimation({
+          gallopPhase: this.gallopPhase,
+          time: this.elapsedClockSec,
+          laneVelocity: 0,
+          jumpRatio: 0.22,
+          duckFactor: 0,
+          hitFlash: 0,
+          invulnerable: false,
+          cheerTimer: this.outcome === 'completed' ? 0.6 : 0,
+        });
+      }
+      const orbitAngle = this.elapsedClockSec * 0.38;
+      _camTarget.set(
+        this.visualX + Math.sin(orbitAngle) * 7.2,
+        this.visualY + 3.6,
+        Math.cos(orbitAngle) * 7.2 + 2.2,
+      );
+      this.camera.position.lerp(_camTarget, 1 - Math.exp(-2.5 * dt));
+      _lookTarget.set(this.visualX, this.visualY + 1.4, -2.5);
+      this.camera.lookAt(_lookTarget);
+      return;
+    }
+
     if (this.activeLevel === 3) {
       if (this.outcome === 'completed' && this.arrivalGlideOffset < 14) {
         this.arrivalGlideOffset = Math.min(14, this.arrivalGlideOffset + dt * 9.0);
@@ -1599,15 +2240,23 @@ export class SleighRushEngine {
 
   private updateSnowfall(dt: number): void {
     const speedFactor = this.screen === 'playing' ? 18 : 6;
+    const crosswindDrift =
+      this.activeLevel === 4 && this.screen === 'playing'
+        ? this.activeGustDirection !== 0
+          ? this.activeGustDirection * 18
+          : this.gustWarningDirection * 8.5
+        : 0;
     for (let i = 0; i < SNOW_FLAKES_COUNT; i++) {
       let x = this.snowPositions[i * 3];
       let y = this.snowPositions[i * 3 + 1];
       let z = this.snowPositions[i * 3 + 2];
 
-      x += Math.sin(this.elapsedClockSec * 1.4 + i) * 0.8 * dt;
+      x += (Math.sin(this.elapsedClockSec * 1.4 + i) * 0.8 + crosswindDrift) * dt;
       y -= 2.4 * dt;
       z += speedFactor * dt;
 
+      if (x > 18) x -= 36;
+      if (x < -18) x += 36;
       if (y < 0.1 || z > 12) {
         x = (Math.random() - 0.5) * 34;
         y = 11 + Math.random() * 4;
@@ -1633,17 +2282,25 @@ export class SleighRushEngine {
     const st = this.authState;
     const level: LevelId = st ? st.level : this.activeLevel;
     const durationMs =
-      level === 3
-        ? LEVEL3_CONFIG.RUN_DURATION_MS
-        : level === 2
-          ? LEVEL2_CONFIG.RUN_DURATION_MS
-          : GAME_CONFIG.RUN_DURATION_MS;
+      level === 5
+        ? LEVEL5_CONFIG.RUN_DURATION_MS
+        : level === 4
+          ? LEVEL4_CONFIG.RUN_DURATION_MS
+          : level === 3
+            ? LEVEL3_CONFIG.RUN_DURATION_MS
+            : level === 2
+              ? LEVEL2_CONFIG.RUN_DURATION_MS
+              : GAME_CONFIG.RUN_DURATION_MS;
     const totalDist =
-      level === 3
-        ? LEVEL3_FINISH_DISTANCE
-        : level === 2
-          ? LEVEL2_FINISH_DISTANCE
-          : COURSE_FINISH_DISTANCE;
+      level === 5
+        ? LEVEL5_FINISH_DISTANCE
+        : level === 4
+          ? LEVEL4_FINISH_DISTANCE
+          : level === 3
+            ? LEVEL3_FINISH_DISTANCE
+            : level === 2
+              ? LEVEL2_FINISH_DISTANCE
+              : COURSE_FINISH_DISTANCE;
     const elapsedMs = st ? Math.max(st.elapsedMs, this.predictedElapsedMs) : 0;
     const timeRemainingSec = Math.max(0, Math.ceil((durationMs - elapsedMs) / 1000));
     const score = st ? st.score : 0;
@@ -1653,15 +2310,21 @@ export class SleighRushEngine {
     const combo = st ? st.combo : 0;
     const lives = st ? st.lives : GAME_CONFIG.MAX_LIVES;
     const distance = Math.round(st ? st.distance : this.predictedDistance);
-    const phase: 'ground' | Level2Phase | Level3Phase =
-      level === 3
-        ? level3PhaseAtDistance(this.predictedDistance)
-        : level === 2
-          ? level2PhaseAtDistance(this.predictedDistance)
-          : 'ground';
+    const phase: 'ground' | Level2Phase | Level3Phase | Level4Phase | Level5Phase =
+      level === 5
+        ? level5PhaseAtDistance(this.predictedDistance)
+        : level === 4
+          ? level4PhaseAtDistance(this.predictedDistance)
+          : level === 3
+            ? level3PhaseAtDistance(this.predictedDistance)
+            : level === 2
+              ? level2PhaseAtDistance(this.predictedDistance)
+              : 'ground';
     const muted = this.sound.isMuted();
+    const activeGust = level === 4 ? this.activeGustDirection : 0;
+    const warnGust = level === 4 ? this.gustWarningDirection : 0;
 
-    const sig = `${this.screen}|${this.outcome}|${level}|${phase}|${this.predictedAltitude}|${this.level2Unlocked}|${this.level3Unlocked}|${this.showFlightHint}|${score}|${bestScore}|${gifts}|${goldenGifts}|${combo}|${lives}|${distance}|${timeRemainingSec}|${muted}|${this.bannerText ?? ''}|${this.modelsReady}|${this.modelError ?? ''}`;
+    const sig = `${this.screen}|${this.outcome}|${level}|${phase}|${this.predictedAltitude}|${this.level2Unlocked}|${this.level3Unlocked}|${this.level4Unlocked}|${this.level5Unlocked}|${activeGust}|${warnGust}|${this.showFlightHint}|${score}|${bestScore}|${gifts}|${goldenGifts}|${combo}|${lives}|${distance}|${timeRemainingSec}|${muted}|${this.bannerText ?? ''}|${this.modelsReady}|${this.modelError ?? ''}`;
     if (sig === this.lastHudSignature) return;
     this.lastHudSignature = sig;
     this.lastHudPushAt = now;
@@ -1674,6 +2337,10 @@ export class SleighRushEngine {
       altitude: this.predictedAltitude,
       level2Unlocked: this.level2Unlocked,
       level3Unlocked: this.level3Unlocked,
+      level4Unlocked: this.level4Unlocked,
+      level5Unlocked: this.level5Unlocked,
+      activeGustDirection: activeGust,
+      gustWarningDirection: warnGust,
       showFlightHint: this.showFlightHint,
       score,
       bestScore,
@@ -1689,11 +2356,15 @@ export class SleighRushEngine {
       speed: Math.round(
         st
           ? st.speed
-          : level === 3
-            ? level3SpeedAtSeconds(elapsedMs / 1000)
-            : level === 2
-              ? level2SpeedAtSeconds(elapsedMs / 1000)
-              : speedAtSeconds(elapsedMs / 1000),
+          : level === 5
+            ? level5SpeedAtSeconds(elapsedMs / 1000)
+            : level === 4
+              ? level4SpeedAtSeconds(elapsedMs / 1000)
+              : level === 3
+                ? level3SpeedAtSeconds(elapsedMs / 1000)
+                : level === 2
+                  ? level2SpeedAtSeconds(elapsedMs / 1000)
+                  : speedAtSeconds(elapsedMs / 1000),
       ),
       lane: this.predictedLane,
       verified: st ? st.verified : false,
@@ -1717,6 +2388,8 @@ export class SleighRushEngine {
     this.entities.dispose();
     this.level2Scene.dispose();
     this.level3Scene.dispose();
+    this.level4Scene.dispose();
+    this.level5Scene.dispose();
     this.textures.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

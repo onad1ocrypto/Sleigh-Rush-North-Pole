@@ -18,6 +18,10 @@ const INITIAL_HUD: HudSnapshot = {
   altitude: 1,
   level2Unlocked: false,
   level3Unlocked: false,
+  level4Unlocked: false,
+  level5Unlocked: false,
+  activeGustDirection: 0,
+  gustWarningDirection: 0,
   showFlightHint: false,
   score: 0,
   bestScore: 0,
@@ -267,6 +271,8 @@ export default function App() {
           onStart={() => handleStartLevel(1)}
           onStartLevel2={() => handleStartLevel(2)}
           onStartLevel3={() => handleStartLevel(3)}
+          onStartLevel4={() => handleStartLevel(4)}
+          onStartLevel5={() => handleStartLevel(5)}
           onRefreshLeaderboard={refreshLeaderboard}
         />
       ) : (
