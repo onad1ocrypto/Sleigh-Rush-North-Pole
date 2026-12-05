@@ -1016,10 +1016,12 @@ export class SleighRushEngine {
     this.applyLevelSceneVisibility(targetLevel);
     this.setScreen('playing');
     this.resetLocalVisualState();
+    this.sound.startGameplayMusic();
 
     try {
       await this.serverClient.startRun(targetLevel);
     } catch {
+      this.sound.stopAllAudio();
       this.showBanner('Unable to reach game server. Retrying...', 'hit', 2.5);
       this.applyLevelSceneVisibility('title');
       this.setScreen('title');
@@ -1245,7 +1247,12 @@ export class SleighRushEngine {
         this.spawnBurst(this.visualX, 0.16, 0.2, 16, '#dff6ff', '#8bc9ec');
         this.showBanner('ICY SLIP!', 'info', 0.95);
       } else if (ev.kind === 'hit') {
-        this.sound.playHit();
+        const remainingLives = ev.lives ?? state.lives;
+        if (remainingLives <= 0) {
+          this.sound.playGameEndingCrash();
+        } else {
+          this.sound.playHit();
+        }
         this.hitstopTimer = 0.055;
         this.hitFlash = 1.0;
         this.shakeTrauma = 0.85;
@@ -1280,6 +1287,7 @@ export class SleighRushEngine {
         this.updateBestScore(state.score);
         this.setScreen('gameover');
       } else if (ev.kind === 'failed') {
+        this.sound.playGameEndingCrash();
         this.outcome = 'failed';
         this.updateBestScore(state.score);
         this.setScreen('gameover');
@@ -1287,6 +1295,7 @@ export class SleighRushEngine {
     }
 
     if (state.status === 'completed' && this.screen !== 'gameover') {
+      this.sound.playVictory();
       this.outcome = 'completed';
       if (state.level === 1) {
         this.unlockLevel2();
@@ -1310,6 +1319,7 @@ export class SleighRushEngine {
       this.updateBestScore(state.score);
       this.setScreen('gameover');
     } else if (state.status === 'failed' && this.screen !== 'gameover') {
+      this.sound.playGameEndingCrash();
       this.outcome = 'failed';
       this.updateBestScore(state.score);
       this.setScreen('gameover');
@@ -1522,6 +1532,7 @@ export class SleighRushEngine {
   pause(): void {
     if (this.screen !== 'playing') return;
     this.setScreen('paused');
+    this.sound.pauseGameplayAudio();
     this.serverClient.sendPause();
     this.pushHud(true);
   }
@@ -1529,6 +1540,7 @@ export class SleighRushEngine {
   resume(): void {
     if (this.screen !== 'paused') return;
     this.setScreen('playing');
+    this.sound.resumeGameplayAudio();
     this.lastAuthSyncPerfMs = performance.now();
     this.serverClient.sendResume();
     this.lastFrameMs = performance.now();
@@ -1536,6 +1548,7 @@ export class SleighRushEngine {
   }
 
   returnToTitle(): void {
+    this.sound.stopAllAudio();
     this.applyLevelSceneVisibility('title');
     this.setScreen('title');
     this.outcome = 'none';
@@ -1671,6 +1684,13 @@ export class SleighRushEngine {
     } else if (this.screen === 'gameover') {
       this.updateGameOverIdle(dt);
     }
+
+    this.sound.updateFlightWind({
+      screen: this.screen,
+      level: this.activeLevel,
+      isAirborne: this.screen === 'playing' && this.isFlightAirborne(),
+      dtSec: dt,
+    });
 
     this.updateParticles(dt);
     this.updateSnowfall(dt);
@@ -4121,6 +4141,7 @@ export class SleighRushEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.sound.stopAllAudio();
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.resizeObserver.disconnect();

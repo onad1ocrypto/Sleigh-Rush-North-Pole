@@ -181,6 +181,7 @@ export default function App() {
       }
 
       if (screen === 'title') {
+        if (document.querySelector('[role="dialog"]')) return;
         if (code === 'Enter' || code === 'Space' || key === 'enter' || key === ' ') {
           void engine.startNewRun(1);
         }
@@ -300,15 +301,7 @@ export default function App() {
           hud={hud}
           leaderboard={leaderboard}
           onStart={() => handleStartLevel(1)}
-          onStartLevel2={() => handleStartLevel(2)}
-          onStartLevel3={() => handleStartLevel(3)}
-          onStartLevel4={() => handleStartLevel(4)}
-          onStartLevel5={() => handleStartLevel(5)}
-          onStartLevel6={() => handleStartLevel(6)}
-          onStartLevel7={() => handleStartLevel(7)}
-          onStartLevel8={() => handleStartLevel(8)}
-          onStartLevel9={() => handleStartLevel(9)}
-          onStartLevel10={() => handleStartLevel(10)}
+          onStartLevel={handleStartLevel}
           onRefreshLeaderboard={refreshLeaderboard}
           onRetryEngine={mountEngine}
         />
