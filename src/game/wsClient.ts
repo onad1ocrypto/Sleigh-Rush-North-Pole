@@ -6,6 +6,7 @@ import type {
   PlayerAction,
   RunEventNotice,
 } from '../shared/gameCore';
+import type { FamilyRoomPublicView } from '../shared/familyRoom';
 
 export interface RunStartedPayload {
   runId: string;
@@ -22,6 +23,9 @@ export interface ServerCallbacks {
   onStateUpdate?: (state: AuthoritativeRunState, events: RunEventNotice[]) => void;
   onRejected?: (reason: string, state?: AuthoritativeRunState, rejectedSeq?: number) => void;
   onError?: (message: string) => void;
+  onRoomUpdated?: (room: FamilyRoomPublicView) => void;
+  onRoomClosed?: (code: string, reason: 'closed_by_owner' | 'expired') => void;
+  onRoomError?: (code: string, reason: string) => void;
 }
 
 /**
@@ -33,6 +37,7 @@ export class AuthoritativeServerClient {
   private callbacks: ServerCallbacks;
   private runId: string | null = null;
   private sessionToken: string | null = null;
+  private subscribedRoomCode: string | null = null;
   private seq = 0;
   private closedByApp = false;
   private reconnectTimer: number | null = null;
@@ -58,6 +63,14 @@ export class AuthoritativeServerClient {
           this.stopHttpPoll();
         }
         this.callbacks.onConnectionChange?.('connected');
+        if (this.subscribedRoomCode && socket.readyState === WebSocket.OPEN) {
+          socket.send(
+            JSON.stringify({
+              type: 'subscribe_room',
+              code: this.subscribedRoomCode,
+            }),
+          );
+        }
       };
 
       socket.onmessage = (event) => {
@@ -124,6 +137,25 @@ export class AuthoritativeServerClient {
       const events = Array.isArray(msg.events) ? (msg.events as RunEventNotice[]) : [];
       const rejectedEvent = events.find((e) => e.kind === 'rejected');
       this.callbacks.onRejected?.(reason, state, rejectedEvent?.seq);
+      return;
+    }
+
+    if (msg.type === 'room_updated' && msg.room && typeof msg.room === 'object') {
+      this.callbacks.onRoomUpdated?.(msg.room as FamilyRoomPublicView);
+      return;
+    }
+
+    if (msg.type === 'room_closed') {
+      const code = typeof msg.code === 'string' ? msg.code : '';
+      const reason = msg.reason === 'expired' ? 'expired' : 'closed_by_owner';
+      this.callbacks.onRoomClosed?.(code, reason);
+      return;
+    }
+
+    if (msg.type === 'room_error') {
+      const code = typeof msg.code === 'string' ? msg.code : '';
+      const reason = typeof msg.reason === 'string' ? msg.reason : 'room_not_found';
+      this.callbacks.onRoomError?.(code, reason);
       return;
     }
 
@@ -345,8 +377,24 @@ export class AuthoritativeServerClient {
     return Array.isArray(data.entries) ? data.entries : [];
   }
 
-  getActiveRunMeta(): { runId: string | null } {
-    return { runId: this.runId };
+  getActiveRunMeta(): { runId: string | null; sessionToken: string | null } {
+    return { runId: this.runId, sessionToken: this.sessionToken };
+  }
+
+  subscribeToRoom(code: string | null): void {
+    const normalized = code ? code.trim().toUpperCase() : null;
+    this.subscribedRoomCode = normalized && normalized.length > 0 ? normalized : null;
+    if (!this.isWsOpen()) return;
+    if (this.subscribedRoomCode) {
+      this.ws!.send(
+        JSON.stringify({
+          type: 'subscribe_room',
+          code: this.subscribedRoomCode,
+        }),
+      );
+    } else {
+      this.ws!.send(JSON.stringify({ type: 'unsubscribe_room' }));
+    }
   }
 
   dispose(): void {

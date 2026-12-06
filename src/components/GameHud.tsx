@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
 import type { LeaderboardEntry, LevelId, PlayerAction } from '../shared/gameCore';
+import type { FamilyRoomPublicView } from '../shared/familyRoom';
 import type { HudSnapshot } from '../game/SleighRushEngine';
 
 interface GameHudProps {
   hud: HudSnapshot;
   showControlHint: boolean;
   leaderboard: LeaderboardEntry[];
+  activeRoom: FamilyRoomPublicView | null;
+  roomSubmissionStatus: string | null;
+  onOpenFamilyRoom: () => void;
   onDismissHint: () => void;
   onDismissFlightHint: () => void;
   onAction: (action: PlayerAction) => void;
@@ -77,6 +81,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   hud,
   showControlHint,
   leaderboard,
+  activeRoom,
+  roomSubmissionStatus,
+  onOpenFamilyRoom,
   onDismissHint,
   onDismissFlightHint,
   onAction,
@@ -722,6 +729,48 @@ export const GameHud: React.FC<GameHudProps> = ({
                 Saved to server-verified leaderboard!
               </p>
             ) : null}
+
+            {activeRoom && (
+              <div
+                data-testid="gameover-family-room-card"
+                className="mt-3 rounded-xl border border-[#7af5d8]/45 bg-[#0a2238] px-3 py-2.5 text-left text-xs"
+              >
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7af5d8]">
+                    Family Room &middot; {activeRoom.code}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="gameover-open-family-room-btn"
+                    onClick={onOpenFamilyRoom}
+                    className="cursor-pointer rounded bg-[#144b48] px-2 py-0.5 text-[10px] font-bold text-[#e6fffb] hover:bg-[#1b635f]"
+                  >
+                    Open Lobby
+                  </button>
+                </div>
+                {roomSubmissionStatus && (
+                  <p
+                    data-testid="gameover-room-submission-status"
+                    className="mb-1.5 text-[11px] font-bold text-[#ffe285]"
+                  >
+                    {roomSubmissionStatus}
+                  </p>
+                )}
+                <div className="space-y-1">
+                  {activeRoom.leaderboard.slice(0, 3).map((e) => (
+                    <div key={e.memberId} className="flex justify-between tabular-nums">
+                      <span className="truncate pr-2">
+                        <strong className="text-[#f2c14e]">#{e.rank}</strong> {e.nickname}
+                        {e.isTied ? ' (TIE)' : ''}
+                      </span>
+                      <span className="font-bold text-[#ffe285]">
+                        {e.runsCount > 0 || e.bestScore > 0 ? e.bestScore.toLocaleString() : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {leaderboard.length > 0 && (
               <div className="mt-3 rounded-xl bg-[#0a182d] px-3 py-2 text-left text-xs">

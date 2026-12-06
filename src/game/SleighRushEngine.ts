@@ -142,6 +142,7 @@ import { type ArticulatedPlayerRig, type ModelInspection, loadPlayerRig } from '
 import { type SceneryController, createNorthPoleScenery } from './scenery';
 import { type ProceduralTexturePack, createProceduralTexturePack } from './textures';
 import { AuthoritativeServerClient, type RunStartedPayload } from './wsClient';
+import type { FamilyRoomPublicView } from '../shared/familyRoom';
 
 export type GameScreenState = 'title' | 'playing' | 'paused' | 'gameover';
 
@@ -198,6 +199,10 @@ export interface HudSnapshot {
 
 export interface EngineListeners {
   onHudUpdate: (snapshot: HudSnapshot) => void;
+  onConnectionChange?: (status: 'connecting' | 'connected' | 'reconnecting' | 'fallback') => void;
+  onRoomUpdated?: (room: FamilyRoomPublicView) => void;
+  onRoomClosed?: (code: string, reason: 'closed_by_owner' | 'expired') => void;
+  onRoomError?: (code: string, reason: string) => void;
 }
 
 const BEST_SCORE_STORAGE_KEY = 'sleigh_rush_best_score_v1';
@@ -360,40 +365,6 @@ export class SleighRushEngine {
   constructor(container: HTMLElement, listeners: EngineListeners) {
     this.container = container;
     this.listeners = listeners;
-
-    try {
-      const saved = Number(window.localStorage.getItem(BEST_SCORE_STORAGE_KEY) || '0');
-      if (Number.isFinite(saved) && saved > 0) this.bestScore = saved;
-      if (window.localStorage.getItem(LEVEL2_UNLOCK_STORAGE_KEY) === '1') {
-        this.level2Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL3_UNLOCK_STORAGE_KEY) === '1') {
-        this.level3Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL4_UNLOCK_STORAGE_KEY) === '1') {
-        this.level4Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL5_UNLOCK_STORAGE_KEY) === '1') {
-        this.level5Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL6_UNLOCK_STORAGE_KEY) === '1') {
-        this.level6Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL7_UNLOCK_STORAGE_KEY) === '1') {
-        this.level7Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL8_UNLOCK_STORAGE_KEY) === '1') {
-        this.level8Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL9_UNLOCK_STORAGE_KEY) === '1') {
-        this.level9Unlocked = true;
-      }
-      if (window.localStorage.getItem(LEVEL10_UNLOCK_STORAGE_KEY) === '1') {
-        this.level10Unlocked = true;
-      }
-    } catch {
-      // Ignore storage access restrictions
-    }
 
     for (let i = 0; i < BURST_POOL_SIZE; i++) {
       this.burstPool.push({
@@ -578,6 +549,7 @@ export class SleighRushEngine {
 
     // Authoritative server WebSocket client
     this.serverClient = new AuthoritativeServerClient({
+      onConnectionChange: (status) => this.listeners.onConnectionChange?.(status),
       onRunStarted: (payload) => this.handleServerRunStarted(payload),
       onStateUpdate: (state, events) => this.handleServerStateUpdate(state, events),
       onRejected: (_reason, state, rejectedSeq) => {
@@ -589,6 +561,9 @@ export class SleighRushEngine {
       onError: (msg) => {
         this.showBanner(`Server notice: ${msg}`, 'info', 2.0);
       },
+      onRoomUpdated: (room) => this.listeners.onRoomUpdated?.(room),
+      onRoomClosed: (code, reason) => this.listeners.onRoomClosed?.(code, reason),
+      onRoomError: (code, reason) => this.listeners.onRoomError?.(code, reason),
     });
     this.serverClient.connect();
 
@@ -861,93 +836,53 @@ export class SleighRushEngine {
   }
 
   private unlockLevel2(): void {
-    if (this.level2Unlocked) return;
     this.level2Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL2_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel3(): void {
-    if (this.level3Unlocked) return;
     this.level3Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL3_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel4(): void {
-    if (this.level4Unlocked) return;
     this.level4Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL4_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel5(): void {
-    if (this.level5Unlocked) return;
     this.level5Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL5_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel6(): void {
-    if (this.level6Unlocked) return;
     this.level6Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL6_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel7(): void {
-    if (this.level7Unlocked) return;
     this.level7Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL7_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel8(): void {
-    if (this.level8Unlocked) return;
     this.level8Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL8_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel9(): void {
-    if (this.level9Unlocked) return;
     this.level9Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL9_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
   }
 
   private unlockLevel10(): void {
-    if (this.level10Unlocked) return;
     this.level10Unlocked = true;
-    try {
-      window.localStorage.setItem(LEVEL10_UNLOCK_STORAGE_KEY, '1');
-    } catch {
-      // Ignore storage access restrictions
-    }
+  }
+
+  syncPlayerProfile(highestUnlockedLevel: LevelId, bestScore: number = 0): void {
+    this.level2Unlocked = highestUnlockedLevel >= 2;
+    this.level3Unlocked = highestUnlockedLevel >= 3;
+    this.level4Unlocked = highestUnlockedLevel >= 4;
+    this.level5Unlocked = highestUnlockedLevel >= 5;
+    this.level6Unlocked = highestUnlockedLevel >= 6;
+    this.level7Unlocked = highestUnlockedLevel >= 7;
+    this.level8Unlocked = highestUnlockedLevel >= 8;
+    this.level9Unlocked = highestUnlockedLevel >= 9;
+    this.level10Unlocked = highestUnlockedLevel >= 10;
+    this.bestScore = Math.max(0, bestScore);
+    this.pushHud(true);
   }
 
   private isFlightAirborne(): boolean {
@@ -1567,6 +1502,14 @@ export class SleighRushEngine {
 
   claimRunName(name: string) {
     return this.serverClient.claimRunName(name);
+  }
+
+  subscribeToFamilyRoom(code: string | null): void {
+    this.serverClient.subscribeToRoom(code);
+  }
+
+  getActiveRunCredentials(): { runId: string | null; sessionToken: string | null } {
+    return this.serverClient.getActiveRunMeta();
   }
 
   private setScreen(next: GameScreenState): void {
